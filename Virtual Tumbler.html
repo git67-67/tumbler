@@ -1,0 +1,3547 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Virtual Tumbler</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@700&display=swap">
+<style>
+/* Layout: slim tool bar, large 3D view, process panel on the right (below the view on phones). */
+:root {
+  --bg: #e8ecea; --panel: #f8faf9; --ink: #17201c; --muted: #596961; --line: #cfd8d3;
+  --accent: #1c6e52; --accent-ink: #ffffff; --accent-soft: #d6eae1;
+  --view-top: #e6ebe9; --view-bottom: #c5cfca;
+  --warn-bg: #fdf0cc; --warn-ink: #5d4200; --bad-bg: #fbe0d8; --bad-ink: #7c2410;
+  --c-part: #bcc6c1; --c-remove: #cf4d24; --c-add: #1f62c4; --c-protect: #e09a12; --c-reach: #a8bab1;
+  --c-cut: #7d2f1c; --c-ball: #23835f; --c-grid: #617269;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101412; --panel: #181e1b; --ink: #e2ebe6; --muted: #93a49b; --line: #2b3631;
+    --accent: #55c29a; --accent-ink: #07140e; --accent-soft: #1f3a2f;
+    --view-top: #222a27; --view-bottom: #121715;
+    --warn-bg: #3a2f10; --warn-ink: #f3d88a; --bad-bg: #44190f; --bad-ink: #ffc0ae;
+    --c-part: #aab5af; --c-remove: #f0714a; --c-add: #5a9af5; --c-protect: #f0b232; --c-reach: #70877c;
+    --c-cut: #b8563d; --c-ball: #55c29a; --c-grid: #6b7f75;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101412; --panel: #181e1b; --ink: #e2ebe6; --muted: #93a49b; --line: #2b3631;
+  --accent: #55c29a; --accent-ink: #07140e; --accent-soft: #1f3a2f;
+  --view-top: #222a27; --view-bottom: #121715;
+  --warn-bg: #3a2f10; --warn-ink: #f3d88a; --bad-bg: #44190f; --bad-ink: #ffc0ae;
+  --c-part: #aab5af; --c-remove: #f0714a; --c-add: #5a9af5; --c-protect: #f0b232; --c-reach: #70877c;
+  --c-cut: #b8563d; --c-ball: #55c29a; --c-grid: #6b7f75;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans);
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; min-width: 0; }
+h1 { font: 700 21px/1.1 var(--cond); margin: 0; letter-spacing: 0.01em; }
+#partname { margin: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 26ch; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+button, select, input[type="number"] {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+}
+button { padding: 6px 12px; cursor: pointer; font-weight: 500; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+select { padding: 5px 6px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.wide { width: 100%; padding: 9px 12px; }
+button.quiet { background: transparent; font-size: 13px; padding: 4px 10px; align-self: flex-start; }
+button.quiet[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 326px; gap: 10px; min-height: 0; }
+.stage {
+  position: relative; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: linear-gradient(var(--view-top), var(--view-bottom));
+}
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+.viewbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.viewbar > * { pointer-events: auto; }
+.chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+#section-tools { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px 1px 4px; }
+#section-tools select { border: 0; padding: 2px; font-size: 12.5px; }
+#section-pos { width: 130px; accent-color: var(--accent); }
+.overlay { background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; }
+.readout { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 7px 10px; font-size: 12px; display: grid; gap: 1px; max-width: calc(100% - 16px); }
+.readout div { display: flex; gap: 8px; }
+.readout dt { color: var(--muted); width: 62px; flex: none; }
+.readout dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.legend { position: absolute; right: 8px; bottom: 8px; padding: 6px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); }
+.legend span { font-family: var(--mono); white-space: nowrap; }
+.legend b { font-weight: 600; color: var(--muted); white-space: nowrap; }
+.legend i { width: 84px; height: 9px; border-radius: 5px; flex: none; }
+.ramp-change { background: linear-gradient(90deg, var(--c-remove), var(--c-part) 50%, var(--c-add)); }
+.ramp-reach { background: linear-gradient(90deg, var(--c-reach) 50%, var(--c-protect) 50%); }
+.ramp-hold { background: linear-gradient(90deg, var(--c-reach), var(--c-protect)); }
+.progress { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); padding: 8px 10px; display: flex; align-items: center; gap: 10px; }
+.progress span { font-size: 12.5px; white-space: nowrap; }
+.track { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+#progress-fill { height: 100%; width: 0; background: var(--accent); }
+.progress button { padding: 3px 12px; }
+.banner { position: absolute; left: 50%; transform: translateX(-50%); top: 94px; width: min(520px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px 8px 12px; border-radius: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); }
+.banner.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.banner.bad { background: var(--bad-bg); color: var(--bad-ink); }
+.banner p { margin: 0; flex: 1; min-width: 0; white-space: pre-line; }
+.banner button { background: transparent; border: 0; color: inherit; padding: 0 4px; font-size: 18px; line-height: 1; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; }
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); position: sticky; top: 0; background: var(--panel); margin: 0 -14px; padding: 0 8px; border-bottom: 1px solid var(--line); z-index: 1; }
+.tabs button { border: 0; border-radius: 0; background: transparent; padding: 11px 0 9px; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 600; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.pane { display: flex; flex-direction: column; gap: 12px; }
+.note { margin: 0; color: var(--muted); font-size: 13px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: block; text-align: center; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 13px; }
+.seg input:checked + span { background: var(--accent-soft); font-weight: 600; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); }
+.param { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.param label { font-weight: 600; font-size: 13px; }
+.param .value { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.param input[type="number"] { width: 70px; padding: 3px 6px; text-align: right; font-family: var(--mono); font-size: 13px; }
+.param input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 2px 0; }
+.param small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 3px 0 0; }
+details.more { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+details.more > summary { cursor: pointer; padding: 7px 0; font-weight: 600; font-size: 13px; color: var(--muted); }
+details.more[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+details.more > .param, details.more > .field { margin-bottom: 10px; }
+.field { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; font-size: 13px; }
+.field > span:first-child { font-weight: 600; }
+.field select, .field input[type="number"] { font: inherit; }
+.field input[type="number"] { width: 78px; padding: 3px 6px; text-align: right; font-family: var(--mono); font-size: 13px; }
+.field small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.zone { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 10px; display: grid; gap: 8px; background: color-mix(in srgb, var(--panel) 94%, var(--ink)); }
+.zone-head { display: flex; align-items: center; gap: 8px; }
+.zone-head b { flex: 1; font-size: 13px; }
+.zone-head button { padding: 2px 9px; font-size: 12.5px; }
+.zone .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.zone .row3 label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.zone .row3 input { width: 100%; font: 12.5px var(--mono); padding: 3px 5px; text-align: right; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.zone .picking { background: var(--accent-soft); border-color: var(--accent); }
+.zone .stl-name { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
+.rewind { display: grid; gap: 4px; }
+.rewind label { font-weight: 600; font-size: 13px; }
+.rewind input { width: 100%; accent-color: var(--accent); }
+.rewind output { font: 12px var(--mono); color: var(--muted); }
+.history { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.foot { margin: auto 0 0; color: var(--muted); font-size: 12px; }
+.drop { position: fixed; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); border: 3px dashed var(--accent); font: 700 22px var(--cond); z-index: 20; pointer-events: none; }
+[hidden] { display: none !important; }
+
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  .app { height: auto; display: flex; flex-direction: column; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 62vh; min-height: 360px; }
+  .panel { overflow: visible; }
+  .tabs { position: static; }
+  .readout { font-size: 11px; }
+  #btn-save { order: 1; margin-left: auto; }
+  .tools .inline { order: 2; }
+  .legend { right: auto; bottom: 104px; }
+  .progress { top: 80px; }
+  .banner { top: 122px; }
+}
+</style>
+
+<div class="app">
+  <header>
+    <div class="brand"><h1>Virtual Tumbler</h1><p id="partname"></p></div>
+    <div class="tools">
+      <button id="btn-open" type="button">Open STL or OBJ</button>
+      <input id="file" type="file" accept=".stl,.obj" hidden>
+      <button id="btn-demo" type="button">Demo part</button>
+      <label class="inline">Quality
+        <select id="quality">
+          <option value="128">Draft</option>
+          <option value="192" selected>Normal</option>
+          <option value="256">Fine</option>
+          <option value="320">Very fine</option>
+        </select>
+      </label>
+      <label class="inline">File units
+        <select id="units">
+          <option value="1" selected>mm</option>
+          <option value="10">cm</option>
+          <option value="25.4">inch</option>
+          <option value="1000">m</option>
+        </select>
+      </label>
+      <button id="btn-save" type="button" class="primary">Save STL</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="3D view">
+      <canvas id="view" tabindex="0" aria-label="3D view of the part. Drag to rotate, shift-drag to move, scroll to zoom."></canvas>
+      <div class="viewbar">
+        <button type="button" class="chip" id="t-change" aria-pressed="true">Change colours</button>
+        <button type="button" class="chip" id="t-original" aria-pressed="false">Show original</button>
+        <button type="button" class="chip" id="t-section" aria-pressed="false">Section</button>
+        <button type="button" class="chip" id="t-fit">Fit view</button>
+        <span id="section-tools" hidden>
+          <select id="section-axis" aria-label="Section axis">
+            <option value="0">X</option><option value="1" selected>Y</option><option value="2">Z</option>
+          </select>
+          <input id="section-pos" type="range" min="0" max="1000" value="620" aria-label="Section position">
+        </span>
+      </div>
+      <dl class="readout overlay">
+        <div><dt>Size</dt><dd id="s-size">–</dd></div>
+        <div><dt>Volume</dt><dd id="s-volume">–</dd></div>
+        <div><dt>Triangles</dt><dd id="s-tris">–</dd></div>
+        <div><dt>Voxel</dt><dd id="s-voxel">–</dd></div>
+      </dl>
+      <div class="legend overlay" id="legend" hidden><b id="legend-title"></b><span id="legend-low"></span><i id="legend-ramp"></i><span id="legend-high"></span></div>
+      <div class="progress overlay" id="progress" hidden role="status">
+        <span id="progress-text">Working</span>
+        <div class="track"><div id="progress-fill"></div></div>
+        <button type="button" id="btn-stop" hidden>Stop</button>
+      </div>
+      <div class="banner" id="banner" hidden role="alert"><p id="banner-text"></p><button type="button" id="banner-close" aria-label="Dismiss">×</button></div>
+    </section>
+
+    <aside class="panel">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-wear" data-tab="wear" aria-selected="true" aria-controls="pane-wear">Wear</button>
+        <button type="button" role="tab" id="tab-fill" data-tab="fill" aria-selected="false" aria-controls="pane-fill">Fill</button>
+        <button type="button" role="tab" id="tab-fillet" data-tab="fillet" aria-selected="false" aria-controls="pane-fillet">Fillet</button>
+        <button type="button" role="tab" id="tab-protect" data-tab="protect" aria-selected="false" aria-controls="pane-protect">Protect</button>
+      </div>
+
+      <div class="pane" id="pane-wear" role="tabpanel" aria-labelledby="tab-wear">
+        <div class="seg" role="radiogroup" aria-label="Wear process">
+          <label><input type="radio" name="wear" value="tumble" checked><span>Tumble</span></label>
+          <label><input type="radio" name="wear" value="acid"><span>Acid bath</span></label>
+          <label><input type="radio" name="wear" value="blast"><span>Sand blast</span></label>
+        </div>
+        <p class="note" id="wear-note"></p>
+        <div class="param" data-param="grain" id="p-grain"></div>
+        <button type="button" class="quiet" id="btn-reach" aria-pressed="false">Show where the grain reaches</button>
+        <label class="field" id="f-blast"><span>Blast from</span>
+          <select id="blast-dir"><option value="top">Above</option><option value="sides">The sides</option><option value="all" selected>All around</option></select>
+          <small>Only surfaces the jet can see are worn. Shadowed corners and slots stay.</small>
+        </label>
+        <div class="param" data-param="amount"></div>
+        <details class="more"><summary>Advanced</summary>
+          <div class="param" data-param="soft"></div>
+        </details>
+        <button type="button" class="primary wide" id="btn-wear">Start tumbling</button>
+      </div>
+
+      <div class="pane" id="pane-fill" role="tabpanel" aria-labelledby="tab-fill" hidden>
+        <p class="note">A thick liquid with strong surface tension. It gathers in inside corners, grooves and pits, and never removes material.</p>
+        <div class="param" data-param="meniscus"></div>
+        <details class="more"><summary>Advanced</summary>
+          <div class="param" data-param="film"></div>
+        </details>
+        <button type="button" class="primary wide" id="btn-fill">Pour filler</button>
+      </div>
+
+      <div class="pane" id="pane-fillet" role="tabpanel" aria-labelledby="tab-fillet" hidden>
+        <div class="seg" role="radiogroup" aria-label="Which edges">
+          <label><input type="radio" name="edges" value="both" checked><span>All around</span></label>
+          <label><input type="radio" name="edges" value="out"><span>Outside only</span></label>
+          <label><input type="radio" name="edges" value="in"><span>Inside only</span></label>
+        </div>
+        <p class="note">Rolling-ball fillet at a fixed radius. The ball rolls outside the part for inside corners and inside the part for outside edges.</p>
+        <div class="param" data-param="rout"></div>
+        <div class="param" data-param="rin"></div>
+        <label class="check" id="c-thin"><input type="checkbox" id="keepthin" checked><span>Keep thin walls and pins. They get a smaller radius instead of being cut away.</span></label>
+        <button type="button" class="primary wide" id="btn-fillet">Apply fillet</button>
+      </div>
+
+      <div class="pane" id="pane-protect" role="tabpanel" aria-labelledby="tab-protect" hidden>
+        <p class="note">Mark areas that wear, fill and fillet must leave alone, such as mating faces, threads and holes. Inside a zone nothing changes; beyond it the effect fades in smoothly. A zone with a ramp also works as a gradient: no change for the first few mm from a face, then more and more.</p>
+        <div id="zone-list" class="pane"></div>
+        <label class="field"><span>Add a zone</span>
+          <select id="zone-add" aria-label="Add a zone">
+            <option value="">Choose…</option>
+            <option value="plane">Face or gradient</option>
+            <option value="box">Box</option>
+            <option value="cylinder">Cylinder (hole or pin)</option>
+            <option value="sphere">Sphere</option>
+            <option value="stl">Second STL file</option>
+          </select>
+        </label>
+        <button type="button" class="quiet" id="btn-zones" aria-pressed="false">Show what is protected</button>
+        <input id="zone-file" type="file" accept=".stl,.obj" hidden>
+      </div>
+
+      <label class="check"><input type="checkbox" id="keepbase"> Keep the bottom face flat for the print bed</label>
+      <hr>
+      <div class="rewind" id="rewind" hidden>
+        <label for="rewind-range">Rewind the last run</label>
+        <input id="rewind-range" type="range" min="0" max="1" value="1">
+        <output id="rewind-out" for="rewind-range"></output>
+      </div>
+      <div class="history">
+        <button type="button" id="btn-undo" disabled>Undo</button>
+        <button type="button" id="btn-reset" disabled>Back to original</button>
+      </div>
+      <details class="more" id="out-opts"><summary>Saving and opening</summary>
+        <label class="field"><span>Smooth the surface</span>
+          <select id="smooth"><option value="0">Off</option><option value="5">Light</option><option value="15">Medium</option><option value="40">Strong</option></select>
+        </label>
+        <label class="field"><span>Subdivide</span>
+          <select id="subdiv"><option value="0">Off</option><option value="1">Once (4× triangles)</option><option value="2">Twice (16× triangles)</option></select>
+          <small>Adds triangles and rounds off the facets of the voxel surface. Files get large.</small>
+        </label>
+        <label class="check"><input type="checkbox" id="simplify" checked><span>Simplify the mesh when saving</span></label>
+        <label class="check"><input type="checkbox" id="repair" checked><span>Repair the mesh when opening: close holes, fix flipped and doubled faces</span></label>
+      </details>
+      <p class="foot">Everything runs in your browser. The model is not uploaded.</p>
+    </aside>
+  </main>
+</div>
+<div class="drop" id="drop" hidden>Drop an STL or OBJ file to open it</div>
+<script type="text/plain" id="engine-src">
+// ---------- grid, file parsing, mesh -> signed distance field ----------
+const BIG = 1e20;
+
+function bboxOf(tris) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < tris.length; i += 3) {
+    for (let a = 0; a < 3; a++) {
+      const v = tris[i + a];
+      if (v < min[a]) min[a] = v;
+      if (v > max[a]) max[a] = v;
+    }
+  }
+  return { min, max };
+}
+
+// Grid points sit at origin + index*h. The odd fractions keep flat faces off the lattice.
+function makeGrid(bb, resolution, maxVoxels) {
+  const size = [0, 1, 2].map(a => bb.max[a] - bb.min[a]);
+  const longest = Math.max(size[0], size[1], size[2]);
+  let h = longest / resolution;
+  for (;;) {
+    const pad = Math.max(8 * h, longest * 0.05);
+    const d = size.map(s => Math.ceil((s + 2 * pad) / h) + 2);
+    const n = d[0] * d[1] * d[2];
+    if (n <= maxVoxels) {
+      return {
+        nx: d[0], ny: d[1], nz: d[2], n, h,
+        ox: bb.min[0] - pad - 0.4371 * h,
+        oy: bb.min[1] - pad - 0.3819 * h,
+        oz: bb.min[2] - pad - 0.5127 * h,
+      };
+    }
+    h *= Math.max(1.02, Math.cbrt(n / maxVoxels));
+  }
+}
+
+function parseBinarySTL(dv, count) {
+  const out = new Float32Array(count * 9);
+  let m = 0;
+  for (let f = 0; f < count; f++) {
+    const o = 84 + f * 50 + 12;
+    let ok = true;
+    for (let c = 0; c < 9; c++) {
+      const v = dv.getFloat32(o + c * 4, true);
+      if (!Number.isFinite(v)) ok = false;
+      out[m + c] = v;
+    }
+    if (ok) m += 9;
+  }
+  return out.slice(0, m);
+}
+
+function parseAsciiSTL(text) {
+  const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+  const a = [];
+  let m;
+  while ((m = re.exec(text))) a.push(+m[1], +m[2], +m[3]);
+  a.length -= a.length % 9;
+  if (!a.every(Number.isFinite)) throw new Error('The STL file contains unreadable numbers.');
+  return Float32Array.from(a);
+}
+
+function parseSTL(buffer) {
+  const len = buffer.byteLength;
+  const dv = new DataView(buffer);
+  const count = len >= 84 ? dv.getUint32(80, true) : 0;
+  if (len >= 84 && 84 + count * 50 === len) return parseBinarySTL(dv, count);
+  const head = new TextDecoder().decode(new Uint8Array(buffer, 0, Math.min(len, 1024)));
+  if (/^\s*solid/i.test(head)) {
+    const tris = parseAsciiSTL(new TextDecoder().decode(buffer));
+    if (tris.length) return tris;
+  }
+  if (count > 0 && 84 + count * 50 <= len) return parseBinarySTL(dv, count);
+  throw new Error('This file is not a readable STL.');
+}
+
+function parseOBJ(text) {
+  const verts = [], out = [];
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    const p = line.trim().split(/\s+/);
+    if (p[0] === 'v') {
+      verts.push(+p[1], +p[2], +p[3]);
+    } else if (p[0] === 'f') {
+      const nv = verts.length / 3;
+      const idx = p.slice(1).map(s => {
+        const i = parseInt(s, 10);
+        return i < 0 ? nv + i : i - 1;
+      }).filter(i => i >= 0 && i < nv);
+      for (let k = 1; k + 1 < idx.length; k++) {
+        for (const i of [idx[0], idx[k], idx[k + 1]]) out.push(verts[3 * i], verts[3 * i + 1], verts[3 * i + 2]);
+      }
+    }
+  }
+  if (!out.every(Number.isFinite)) throw new Error('The OBJ file contains unreadable numbers.');
+  return Float32Array.from(out);
+}
+
+function parseModel(buffer, filename) {
+  const name = (filename || '').toLowerCase();
+  let tris;
+  if (name.endsWith('.obj')) tris = parseOBJ(new TextDecoder().decode(buffer));
+  else if (name.endsWith('.stl')) tris = parseSTL(buffer);
+  else throw new Error('Open an STL or OBJ file.');
+  if (tris.length < 36) throw new Error('The file holds no solid model (fewer than 4 triangles).');
+  return tris;
+}
+
+// Squared distance from p to triangle abc; closest point written to q.
+function closestOnTri(p, a, b, c, q) {
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+  const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
+  const apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  let s = 0, t = 0;
+  done: {
+    if (d1 <= 0 && d2 <= 0) break done;
+    const bpx = p[0] - b[0], bpy = p[1] - b[1], bpz = p[2] - b[2];
+    const d3 = abx * bpx + aby * bpy + abz * bpz;
+    const d4 = acx * bpx + acy * bpy + acz * bpz;
+    if (d3 >= 0 && d4 <= d3) { s = 1; break done; }
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) { s = d1 / (d1 - d3); break done; }
+    const cpx = p[0] - c[0], cpy = p[1] - c[1], cpz = p[2] - c[2];
+    const d5 = abx * cpx + aby * cpy + abz * cpz;
+    const d6 = acx * cpx + acy * cpy + acz * cpz;
+    if (d6 >= 0 && d5 <= d6) { t = 1; break done; }
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) { t = d2 / (d2 - d6); break done; }
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+      t = (d4 - d3) / (d4 - d3 + (d5 - d6)); s = 1 - t; break done;
+    }
+    const den = 1 / (va + vb + vc);
+    s = vb * den; t = vc * den;
+  }
+  q[0] = a[0] + abx * s + acx * t;
+  q[1] = a[1] + aby * s + acy * t;
+  q[2] = a[2] + abz * s + acz * t;
+  const ex = p[0] - q[0], ey = p[1] - q[1], ez = p[2] - q[2];
+  return ex * ex + ey * ey + ez * ez;
+}
+
+function PointList(cap) {
+  this.x = new Float32Array(cap); this.y = new Float32Array(cap); this.z = new Float32Array(cap);
+  this.n = 0;
+}
+PointList.prototype.push = function (x, y, z) {
+  if (this.n === this.x.length) {
+    for (const k of ['x', 'y', 'z']) {
+      const bigger = new Float32Array(this.n * 2);
+      bigger.set(this[k]);
+      this[k] = bigger;
+    }
+  }
+  this.x[this.n] = x; this.y[this.n] = y; this.z[this.n] = z;
+  return this.n++;
+};
+
+// Count ray crossings along one axis and add a vote for every grid point found inside.
+function windingVotes(t, g, axis, votes) {
+  const dims = [g.nx, g.ny, g.nz], stride = [1, g.nx, g.nx * g.ny];
+  const a = axis, u = (a + 1) % 3, v = (a + 2) % 3;
+  const nu = dims[u], nv = dims[v], na = dims[a];
+  const head = new Int32Array(nu * nv).fill(-1);
+  let cap = 1 << 16, n = 0;
+  let next = new Int32Array(cap), pos = new Float32Array(cap), step = new Int8Array(cap);
+  const ju = 1.37e-4, jv = 2.71e-4;
+  for (let o = 0; o < t.length; o += 9) {
+    const au = t[o + u], av = t[o + v], aa = t[o + a];
+    const bu = t[o + 3 + u], bv = t[o + 3 + v], ba = t[o + 3 + a];
+    const cu = t[o + 6 + u], cv = t[o + 6 + v], ca = t[o + 6 + a];
+    const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);
+    if (area === 0) continue;
+    const u0 = Math.max(0, Math.ceil(Math.min(au, bu, cu) - ju)), u1 = Math.min(nu - 1, Math.floor(Math.max(au, bu, cu) - ju));
+    const v0 = Math.max(0, Math.ceil(Math.min(av, bv, cv) - jv)), v1 = Math.min(nv - 1, Math.floor(Math.max(av, bv, cv) - jv));
+    for (let iv = v0; iv <= v1; iv++) {
+      const y = iv + jv;
+      for (let iu = u0; iu <= u1; iu++) {
+        const x = iu + ju;
+        const w0 = (cu - bu) * (y - bv) - (cv - bv) * (x - bu);
+        const w1 = (au - cu) * (y - cv) - (av - cv) * (x - cu);
+        const w2 = (bu - au) * (y - av) - (bv - av) * (x - au);
+        if (area > 0 ? !(w0 > 0 && w1 > 0 && w2 > 0) : !(w0 < 0 && w1 < 0 && w2 < 0)) continue;
+        if (n === cap) {
+          cap *= 2;
+          const nn = new Int32Array(cap); nn.set(next); next = nn;
+          const np = new Float32Array(cap); np.set(pos); pos = np;
+          const ns = new Int8Array(cap); ns.set(step); step = ns;
+        }
+        const line = iu + nu * iv;
+        pos[n] = (w0 * aa + w1 * ba + w2 * ca) / area;
+        step[n] = area > 0 ? -1 : 1; // leaving the solid lowers the winding number
+        next[n] = head[line];
+        head[line] = n++;
+      }
+    }
+  }
+  const hits = [];
+  for (let iv = 0; iv < nv; iv++) {
+    for (let iu = 0; iu < nu; iu++) {
+      let e = head[iu + nu * iv];
+      if (e < 0) continue;
+      hits.length = 0;
+      for (; e >= 0; e = next[e]) hits.push(e);
+      hits.sort((p, q) => pos[p] - pos[q]);
+      let w = 0, h = 0, idx = iu * stride[u] + iv * stride[v];
+      for (let k = 0; k < na; k++, idx += stride[a]) {
+        while (h < hits.length && pos[hits[h]] < k) w += step[hits[h++]];
+        if (w !== 0) votes[idx]++;
+      }
+    }
+  }
+}
+
+function mixedAround(votes, idx, sy, sz) {
+  const s = votes[idx];
+  for (let z = -sz; z <= sz; z += sz) for (let y = -sy; y <= sy; y += sy) for (let x = -1; x <= 1; x++) if (votes[idx + x + y + z] !== s) return true;
+  return false;
+}
+
+// Triangle soup -> signed distance field in mm (negative inside).
+function voxelize(tris, g, progress) {
+  const { nx, ny, nz, n, h } = g;
+  const t = new Float64Array(tris.length);
+  for (let i = 0; i < tris.length; i += 3) {
+    t[i] = (tris[i] - g.ox) / h;
+    t[i + 1] = (tris[i + 1] - g.oy) / h;
+    t[i + 2] = (tris[i + 2] - g.oz) / h;
+  }
+  const BAND = 1.8, dims = [nx, ny, nz];
+  const slot = new Int32Array(n).fill(-1);
+  const pts = new PointList(1 << 18);
+  let sd = new Float32Array(1 << 18);
+  const p = [0, 0, 0], q = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], N = [0, 0, 0];
+  for (let o = 0; o < t.length; o += 9) {
+    if (progress && (o % 90000) === 0) progress(0.45 * o / t.length);
+    for (let k = 0; k < 3; k++) { A[k] = t[o + k]; B[k] = t[o + 3 + k]; C[k] = t[o + 6 + k]; }
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
+    const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    N[0] = uy * vz - uz * vy; N[1] = uz * vx - ux * vz; N[2] = ux * vy - uy * vx;
+    const len = Math.hypot(N[0], N[1], N[2]);
+    if (!(len > 1e-12)) continue;
+    const ax = Math.abs(N[0]), ay = Math.abs(N[1]), az = Math.abs(N[2]);
+    const d = ax >= ay && ax >= az ? 0 : (ay >= az ? 1 : 2);
+    const u = (d + 1) % 3, v = (d + 2) % 3;
+    const u0 = Math.max(0, Math.ceil(Math.min(A[u], B[u], C[u]) - BAND)), u1 = Math.min(dims[u] - 1, Math.floor(Math.max(A[u], B[u], C[u]) + BAND));
+    const v0 = Math.max(0, Math.ceil(Math.min(A[v], B[v], C[v]) - BAND)), v1 = Math.min(dims[v] - 1, Math.floor(Math.max(A[v], B[v], C[v]) + BAND));
+    const dlo = Math.min(A[d], B[d], C[d]) - BAND, dhi = Math.max(A[d], B[d], C[d]) + BAND;
+    const half = BAND * len / Math.abs(N[d]);
+    for (let iv = v0; iv <= v1; iv++) {
+      for (let iu = u0; iu <= u1; iu++) {
+        const pd = A[d] - (N[u] * (iu - A[u]) + N[v] * (iv - A[v])) / N[d];
+        const k0 = Math.ceil(Math.max(pd - half, dlo, 0)), k1 = Math.floor(Math.min(pd + half, dhi, dims[d] - 1));
+        for (let kd = k0; kd <= k1; kd++) {
+          p[d] = kd; p[u] = iu; p[v] = iv;
+          const d2 = closestOnTri(p, A, B, C, q);
+          if (d2 > BAND * BAND) continue;
+          const idx = p[0] + nx * (p[1] + ny * p[2]);
+          let s = slot[idx];
+          if (s < 0) {
+            s = pts.push(q[0], q[1], q[2]);
+            slot[idx] = s;
+            if (s >= sd.length) { const m = new Float32Array(sd.length * 2); m.set(sd); sd = m; }
+            sd[s] = d2;
+          } else if (d2 < sd[s]) {
+            sd[s] = d2; pts.x[s] = q[0]; pts.y[s] = q[1]; pts.z[s] = q[2];
+          }
+        }
+      }
+    }
+  }
+  const votes = new Uint8Array(n);
+  for (let axis = 0; axis < 3; axis++) {
+    if (progress) progress(0.45 + 0.1 * axis);
+    windingVotes(t, g, axis, votes);
+  }
+  let disagree = 0, solid = 0;
+  for (let i = 0; i < n; i++) {
+    const v = votes[i];
+    if (v === 1 || v === 2) disagree++;
+    votes[i] = v >= 2 ? 1 : 0;
+    solid += votes[i];
+  }
+  // Seeds are grid points next to an inside/outside change, so internal faces of
+  // overlapping bodies do not count as surface.
+  const nearest = new Int32Array(n).fill(-1);
+  const step = [1, nx, nx * ny];
+  for (let k = 0, idx = 0; k < nz; k++) {
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, idx++) {
+        const s = votes[idx];
+        let axis = -1, dir = 0;
+        if (i > 0 && votes[idx - 1] !== s) { axis = 0; dir = -1; }
+        else if (i < nx - 1 && votes[idx + 1] !== s) { axis = 0; dir = 1; }
+        else if (j > 0 && votes[idx - step[1]] !== s) { axis = 1; dir = -1; }
+        else if (j < ny - 1 && votes[idx + step[1]] !== s) { axis = 1; dir = 1; }
+        else if (k > 0 && votes[idx - step[2]] !== s) { axis = 2; dir = -1; }
+        else if (k < nz - 1 && votes[idx + step[2]] !== s) { axis = 2; dir = 1; }
+        if (axis < 0) {
+          // diagonal neighbours of the surface keep their exact mesh point, so sharp corners survive
+          if (slot[idx] >= 0 && i > 0 && j > 0 && k > 0 && i < nx - 1 && j < ny - 1 && k < nz - 1 && mixedAround(votes, idx, nx, step[2])) nearest[idx] = slot[idx];
+          continue;
+        }
+        if (slot[idx] >= 0) nearest[idx] = slot[idx];
+        else {
+          const c = [i, j, k];
+          c[axis] += 0.5 * dir;
+          nearest[idx] = pts.push(c[0], c[1], c[2]);
+        }
+      }
+    }
+  }
+  if (progress) progress(0.8);
+  const best = propagate(g, nearest, pts);
+  const phi = new Float32Array(n);
+  const tiny = 1e-4 * h;
+  for (let i = 0; i < n; i++) {
+    const d = Math.max(tiny, Math.sqrt(best[i]) * h);
+    phi[i] = votes[i] ? -d : d;
+  }
+  return { phi, solidVoxels: solid, disagreement: solid ? disagree / solid : 1 };
+}
+
+// ---------- Euclidean distance by closest-point propagation ----------
+// nearest[v] is an index into pts (grid units) or -1. Returns squared distances.
+// mask (optional) limits the work to the region of interest.
+const NB13 = [
+  [-1, -1, -1], [0, -1, -1], [1, -1, -1], [-1, 0, -1], [0, 0, -1], [1, 0, -1], [-1, 1, -1], [0, 1, -1], [1, 1, -1],
+  [-1, -1, 0], [0, -1, 0], [1, -1, 0], [-1, 0, 0],
+];
+
+function propagate(g, nearest, pts, mask) {
+  const { nx, ny, nz, n } = g;
+  const px = pts.x, py = pts.y, pz = pts.z;
+  const best = new Float32Array(n).fill(BIG);
+  for (let k = 0, v = 0; k < nz; k++) {
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, v++) {
+        const s = nearest[v];
+        if (s < 0) continue;
+        const ex = i - px[s], ey = j - py[s], ez = k - pz[s];
+        best[v] = ex * ex + ey * ey + ez * ez;
+      }
+    }
+  }
+  const dx = Int32Array.from(NB13, o => o[0]), dy = Int32Array.from(NB13, o => o[1]), dz = Int32Array.from(NB13, o => o[2]);
+  const off = Int32Array.from(NB13, o => o[0] + nx * (o[1] + ny * o[2]));
+  // forward, backward, then a short x-only clean-up inside every row
+  for (let dir = 1; dir >= -1; dir -= 2) {
+    for (let kk = 0; kk < nz; kk++) {
+      const k = dir > 0 ? kk : nz - 1 - kk;
+      for (let jj = 0; jj < ny; jj++) {
+        const j = dir > 0 ? jj : ny - 1 - jj;
+        const row = nx * (j + ny * k);
+        const edgeRow = j === 0 || k === 0 || j === ny - 1 || k === nz - 1;
+        for (let ii = 0; ii < nx; ii++) {
+          const i = dir > 0 ? ii : nx - 1 - ii;
+          const v = row + i;
+          if (mask && !mask[v]) continue;
+          let bd = best[v], bs = nearest[v];
+          const edge = edgeRow || i === 0 || i === nx - 1;
+          for (let m = 0; m < 13; m++) {
+            if (edge) {
+              const x = i + dir * dx[m], y = j + dir * dy[m], z = k + dir * dz[m];
+              if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) continue;
+            }
+            const s = nearest[v + dir * off[m]];
+            if (s < 0 || s === bs) continue;
+            const ex = i - px[s], ey = j - py[s], ez = k - pz[s];
+            const d = ex * ex + ey * ey + ez * ez;
+            if (d < bd) { bd = d; bs = s; }
+          }
+          best[v] = bd;
+          nearest[v] = bs;
+        }
+        for (let ii = 1; ii < nx; ii++) {
+          const i = dir > 0 ? nx - 1 - ii : ii;
+          const v = row + i, s = nearest[v + dir];
+          if (s < 0 || s === nearest[v] || (mask && !mask[v])) continue;
+          const ex = i - px[s], ey = j - py[s], ez = k - pz[s];
+          const d = ex * ex + ey * ey + ez * ez;
+          if (d < best[v]) { best[v] = d; nearest[v] = s; }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// Foot of the perpendicular from grid point (i,j,k) onto the surface phi == level,
+// estimated from the crossings with its six neighbours. False if it has none.
+function surfaceFoot(g, phi, level, v, i, j, k, out) {
+  const nx = g.nx, ny = g.ny, nz = g.nz, nxy = nx * ny;
+  const c = phi[v] - level, inside = c < 0;
+  let tx = 2, ty = 2, tz = 2, sx = 0, sy = 0, sz = 0, o;
+  if (i > 0 && (o = phi[v - 1] - level) < 0 !== inside) { tx = c / (c - o); sx = -1; }
+  if (i < nx - 1 && (o = phi[v + 1] - level) < 0 !== inside) { const t = c / (c - o); if (t < tx) { tx = t; sx = 1; } }
+  if (j > 0 && (o = phi[v - nx] - level) < 0 !== inside) { ty = c / (c - o); sy = -1; }
+  if (j < ny - 1 && (o = phi[v + nx] - level) < 0 !== inside) { const t = c / (c - o); if (t < ty) { ty = t; sy = 1; } }
+  if (k > 0 && (o = phi[v - nxy] - level) < 0 !== inside) { tz = c / (c - o); sz = -1; }
+  if (k < nz - 1 && (o = phi[v + nxy] - level) < 0 !== inside) { const t = c / (c - o); if (t < tz) { tz = t; sz = 1; } }
+  if (!(sx || sy || sz)) return false;
+  if ((sx && tx < 1e-4) || (sy && ty < 1e-4) || (sz && tz < 1e-4)) { out[0] = i; out[1] = j; out[2] = k; return true; }
+  const ax = sx ? sx / tx : 0, ay = sy ? sy / ty : 0, az = sz ? sz / tz : 0;
+  const q = ax * ax + ay * ay + az * az;
+  out[0] = i + ax / q; out[1] = j + ay / q; out[2] = k + az / q;
+  return true;
+}
+
+// Signed distance (mm) to the surface phi == level. Negative where phi < level.
+// With lo/hi only points whose phi lies in that range are solved; the rest get +-1e6.
+function redistance(g, phi, level, lo, hi) {
+  const { nx, ny, nz, n, h } = g;
+  const nearest = new Int32Array(n).fill(-1);
+  const pts = new PointList(1 << 17);
+  const foot = [0, 0, 0];
+  let mask = null;
+  if (lo !== undefined) {
+    mask = new Uint8Array(n);
+    for (let v = 0; v < n; v++) mask[v] = phi[v] >= lo && phi[v] <= hi ? 1 : 0;
+  }
+  for (let k = 0, v = 0; k < nz; k++) {
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++, v++) {
+        if (surfaceFoot(g, phi, level, v, i, j, k, foot)) nearest[v] = pts.push(foot[0], foot[1], foot[2]);
+      }
+    }
+  }
+  const out = new Float32Array(n);
+  const tiny = 1e-4 * h;
+  if (pts.n === 0) {
+    for (let v = 0; v < n; v++) out[v] = phi[v] - level < 0 ? -1e6 : 1e6;
+    return out;
+  }
+  const best = propagate(g, nearest, pts, mask);
+  for (let v = 0; v < n; v++) {
+    const d = best[v] >= BIG ? 1e6 : Math.max(tiny, Math.sqrt(best[v]) * h);
+    out[v] = phi[v] - level < 0 ? -d : d;
+  }
+  return out;
+}
+
+// ---------- surface processes ----------
+const FLOW_BAND = 2.2;   // narrow band half width, voxels
+const FLOW_LAYERS = 4;   // layers rebuilt around the surface
+const BETA_MAX = 0.155;  // stable explicit curvature step (must stay below 1/6)
+const CURV_K = 2.6;      // edge radius = CURV_K * sqrt(flow time), calibrated in test/t2.js
+
+// How many steps of what size give the wanted edge radius and uniform depth.
+function planFlow(g, radius, depth) {
+  const h = g.h;
+  const time = Math.pow(radius / CURV_K, 2);
+  const byCurvature = time / (BETA_MAX * h * h);
+  const byDepth = depth / (0.2 * h);
+  const steps = Math.max(1, Math.ceil(Math.max(byCurvature, byDepth)));
+  return { steps, a: depth / steps, beta: time / (steps * h * h) };
+}
+
+function createFlow(g, phi, opts) {
+  const F = {
+    g, phi, additive: !!opts.additive, a: opts.a, beta: opts.beta, weight: opts.weight || null,
+    band: null, delta: null, queueA: null, queueB: null, done: null, cap: 0, nband: 0,
+    stamp: new Int32Array(g.n), ref: new Int32Array(g.n), mark: 0,
+    border: new Uint8Array(g.n), pts: new PointList(1 << 18),
+    moved: 0, since: 0,
+  };
+  const { nx, ny, nz, h } = g;
+  const limit = FLOW_BAND * h;
+  let count = 0;
+  for (let k = 0, v = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, v++) {
+    if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) F.border[v] = 1;
+    else if (Math.abs(phi[v]) <= limit) count++;
+  }
+  flowReserve(F, Math.min(g.n, 3 * count + 65536));
+  for (let v = 0; v < g.n; v++) if (!F.border[v] && Math.abs(phi[v]) <= limit) F.band[F.nband++] = v;
+  return F;
+}
+
+// Working lists scale with the surface, not with the whole grid.
+function flowReserve(F, count) {
+  if (count <= F.cap) return;
+  for (const k of ['band', 'queueA', 'queueB', 'done']) {
+    const bigger = new Int32Array(count);
+    if (F[k]) bigger.set(F[k]);
+    F[k] = bigger;
+  }
+  F.delta = new Float32Array(count);
+  F.cap = count;
+}
+
+// One explicit step of phi_t = rate. Removal only acts on convex spots, filling only on concave ones.
+function flowStep(F) {
+  const { g, phi, band, delta, weight, nband, a, beta } = F;
+  const nx = g.nx, nxy = g.nx * g.ny, cap = 1.5 * g.h;
+  const sign = F.additive ? -1 : 1;
+  let top = 0;
+  for (let b = 0; b < nband; b++) {
+    const v = band[b];
+    let L = sign * (phi[v - 1] + phi[v + 1] + phi[v - nx] + phi[v + nx] + phi[v - nxy] + phi[v + nxy] - 6 * phi[v]);
+    L = L > 0 ? (L < cap ? L : cap) : 0;
+    let d = a + beta * L;
+    if (weight !== null) d *= weight[v] / 255;
+    delta[b] = d;
+    if (d > top) top = d;
+  }
+  for (let b = 0; b < nband; b++) phi[band[b]] += sign * delta[b];
+  F.moved += top;
+  if (++F.since >= 10 || F.moved > 0.8 * g.h) reinitBand(F);
+}
+
+// Rebuild distances around the moved surface. Points touching the surface keep their values.
+function reinitBand(F) {
+  flowReserve(F, Math.min(F.g.n, 3 * F.nband + 65536));
+  const { g, phi, band, stamp, ref, border, done, pts } = F;
+  const { nx, h } = g;
+  const nxy = nx * g.ny;
+  const mark = ++F.mark;
+  pts.n = 0;
+  let front = F.queueA, next = F.queueB, nf = 0, nd = 0;
+  const foot = [0, 0, 0];
+  for (let b = 0; b < F.nband; b++) {
+    const v = band[b];
+    const c = phi[v] < 0;
+    if (phi[v - 1] < 0 === c && phi[v + 1] < 0 === c && phi[v - nx] < 0 === c && phi[v + nx] < 0 === c && phi[v - nxy] < 0 === c && phi[v + nxy] < 0 === c) continue;
+    const k = (v / nxy) | 0, r = v - k * nxy, j = (r / nx) | 0, i = r - j * nx;
+    surfaceFoot(g, phi, 0, v, i, j, k, foot);
+    ref[v] = pts.push(foot[0], foot[1], foot[2]);
+    stamp[v] = mark;
+    front[nf++] = v;
+    done[nd++] = v;
+  }
+  const step = [-1, 1, -nx, nx, -nxy, nxy];
+  for (let layer = 0; layer < FLOW_LAYERS && nf > 0; layer++) {
+    let nn = 0;
+    for (let m = 0; m < nf; m++) {
+      const v = front[m];
+      for (let e = 0; e < 6; e++) {
+        const u = v + step[e];
+        if (border[u] === 1 || stamp[u] === mark || stamp[u] === -mark) continue;
+        stamp[u] = -mark;
+        next[nn++] = u;
+      }
+    }
+    const px = pts.x, py = pts.y, pz = pts.z;
+    for (let m = 0; m < nn; m++) {
+      const u = next[m];
+      const k = (u / nxy) | 0, r = u - k * nxy, j = (r / nx) | 0, i = r - j * nx;
+      let best = BIG, from = -1;
+      for (let e = 0; e < 6; e++) {
+        const w = u + step[e];
+        if (stamp[w] !== mark) continue;
+        const s = ref[w];
+        if (s === from) continue;
+        const ex = i - px[s], ey = j - py[s], ez = k - pz[s];
+        const d = ex * ex + ey * ey + ez * ez;
+        if (d < best) { best = d; from = s; }
+      }
+      const dist = Math.sqrt(best) * h;
+      phi[u] = phi[u] < 0 ? -dist : dist;
+      ref[u] = from;
+      stamp[u] = mark;
+      done[nd++] = u;
+    }
+    const t = front; front = next; next = t; nf = nn;
+  }
+  const far = (FLOW_BAND + 1) * h, limit = FLOW_BAND * h;
+  for (let b = 0; b < F.nband; b++) {
+    const v = band[b];
+    if (stamp[v] !== mark) phi[v] = phi[v] < 0 ? -far : far;
+  }
+  let nb = 0;
+  for (let m = 0; m < nd; m++) {
+    const v = done[m];
+    if (phi[v] <= limit && phi[v] >= -limit) band[nb++] = v;
+  }
+  F.nband = nb;
+  F.moved = 0;
+  F.since = 0;
+}
+
+// Free space between a box and the grid border, mm.
+function roomAround(g, bb) {
+  const o = [g.ox, g.oy, g.oz], d = [g.nx, g.ny, g.nz];
+  return Math.min(...o.map((v, a) => Math.min(bb.min[a] - v, v + (d[a] - 1) * g.h - bb.max[a])));
+}
+
+// Distance field of the surface on which the centre of a grain (ball) can travel.
+// It is smooth, so for big grains it is solved on a coarser grid. phi must be a full distance field.
+function reachGap(g, phi, radius, bb) {
+  let f = Math.max(1, Math.floor(radius / (6 * g.h)));
+  if (f === 1 && (!bb || radius + 4 * g.h > roomAround(g, bb))) f = 2;
+  const ch = f * g.h;
+  const lo = -Math.max(6 * ch, 0.5 * radius + 2 * ch), hi = Math.max(radius, 4 * g.h) + 3 * ch;
+  if (f === 1) return { grid: g, field: redistance(g, phi, radius, lo, hi) };
+  const pad = Math.ceil((radius + 4 * ch) / ch);
+  const c = {
+    h: ch,
+    nx: Math.ceil((g.nx - 1) / f) + 1 + 2 * pad,
+    ny: Math.ceil((g.ny - 1) / f) + 1 + 2 * pad,
+    nz: Math.ceil((g.nz - 1) / f) + 1 + 2 * pad,
+    ox: g.ox - pad * ch, oy: g.oy - pad * ch, oz: g.oz - pad * ch,
+  };
+  c.n = c.nx * c.ny * c.nz;
+  if (c.n > 4e7) throw new Error('This grain is too large for the chosen quality. Use a smaller grain or a coarser quality.');
+  const coarse = regrid(g, phi, c);
+  // beyond the source grid the copied values are only upper bounds, so rebuild those
+  const exact = redistance(c, coarse, 0);
+  const mx = g.ox + (g.nx - 1) * g.h, my = g.oy + (g.ny - 1) * g.h, mz = g.oz + (g.nz - 1) * g.h;
+  for (let k = 0, v = 0; k < c.nz; k++) for (let j = 0; j < c.ny; j++) for (let i = 0; i < c.nx; i++, v++) {
+    const x = c.ox + i * ch, y = c.oy + j * ch, z = c.oz + k * ch;
+    if (x < g.ox || y < g.oy || z < g.oz || x > mx || y > my || z > mz) coarse[v] = exact[v];
+  }
+  return { grid: c, field: redistance(c, coarse, radius, lo, hi) };
+}
+
+// Wear weight for every grid point near the surface: 255 = grain touches, 0 = never.
+function reachWeights(g, phi, radius, bb) {
+  const { grid, field } = reachGap(g, phi, radius, bb);
+  const { nx, ny, nz, h } = g;
+  const w = new Uint8Array(g.n);
+  const g0 = 0.3 * h, g1 = 1.2 * h, near = 4 * h, deep = Math.max(near, 0.5 * radius);
+  for (let k = 0, v = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, v++) {
+    const d = phi[v];
+    if (d > near || d < -deep) { w[v] = 255; continue; }
+    const gap = d - (grid === g ? field[v] : sample(grid, field, g.ox + i * h, g.oy + j * h, g.oz + k * h)) - radius;
+    w[v] = gap <= g0 ? 255 : gap >= g1 ? 0 : (255 * (g1 - gap) / (g1 - g0)) | 0;
+  }
+  return w;
+}
+
+// Copy a field onto another grid. Outside the source the values are only upper bounds,
+// so rebuild distances afterwards when they matter.
+function regrid(src, f, dst) {
+  const out = new Float32Array(dst.n);
+  const mx = (src.nx - 1) * src.h, my = (src.ny - 1) * src.h, mz = (src.nz - 1) * src.h;
+  for (let k = 0, v = 0; k < dst.nz; k++) {
+    const z = dst.oz + k * dst.h - src.oz, cz = Math.max(0, Math.min(mz, z));
+    for (let j = 0; j < dst.ny; j++) {
+      const y = dst.oy + j * dst.h - src.oy, cy = Math.max(0, Math.min(my, y));
+      for (let i = 0; i < dst.nx; i++, v++) {
+        const x = dst.ox + i * dst.h - src.ox, cx = Math.max(0, Math.min(mx, x));
+        const base = sample(src, f, src.ox + cx, src.oy + cy, src.oz + cz);
+        out[v] = base + Math.hypot(x - cx, y - cy, z - cz);
+      }
+    }
+  }
+  return out;
+}
+
+// Same lattice, but with at least `margin` mm of free room around the box. May return g itself.
+function grownGrid(g, bb, margin, maxVoxels) {
+  const o = [g.ox, g.oy, g.oz], d = [g.nx, g.ny, g.nz], h = g.h;
+  const lo = o.map((v, a) => Math.max(0, Math.ceil((v - (bb.min[a] - margin)) / h)));
+  const hi = o.map((v, a) => Math.max(0, Math.ceil((bb.max[a] + margin - (v + (d[a] - 1) * h)) / h)));
+  if (!lo.some(Boolean) && !hi.some(Boolean)) return g;
+  const nx = g.nx + lo[0] + hi[0], ny = g.ny + lo[1] + hi[1], nz = g.nz + lo[2] + hi[2];
+  if (nx * ny * nz > maxVoxels) throw new Error('This size needs more memory than the browser should use. Use a smaller value or a coarser quality.');
+  return { nx, ny, nz, n: nx * ny * nz, h, ox: g.ox - lo[0] * h, oy: g.oy - lo[1] * h, oz: g.oz - lo[2] * h };
+}
+
+// Opening and closing of a distance field by a rolling ball of radius r (mm).
+// Points far from the surface keep their old value.
+function openField(g, s, r) {
+  const m = 4 * g.h;
+  const a = redistance(g, s, -r, -r - m, m);
+  for (let v = 0; v < g.n; v++) a[v] = s[v] < -r - m || s[v] > m ? s[v] : a[v] - r;
+  return a;
+}
+
+function closeField(g, s, r) {
+  const m = 4 * g.h;
+  const a = redistance(g, s, r, -m, r + m);
+  for (let v = 0; v < g.n; v++) a[v] = s[v] < -m || s[v] > r + m ? s[v] : a[v] + r;
+  return a;
+}
+
+// An opening deletes everything thinner than the ball. Bring those parts back and round them
+// with smaller balls instead: r/2.5, r/6.25, ... A part counts as thin when it reaches more than
+// 0.85 r beyond the rounded body; the rounding of a cube corner reaches only 0.73 r.
+function keepThinParts(g, S, r, O0) {
+  const h = g.h;
+  let result = O0, rk = r, Ok = O0;
+  for (let level = 0; level < 4; level++) {
+    const reach = 0.85 * rk;
+    const c = new Float32Array(g.n);
+    let any = false;
+    for (let v = 0; v < g.n; v++) {
+      const core = S[v] < 0 && Ok[v] > reach;
+      c[v] = core ? -h : h;
+      if (core) any = true;
+    }
+    if (!any) break;
+    const cs = redistance(g, c, 0);
+    const margin = reach + 2 * h;
+    const K = new Float32Array(g.n);
+    for (let v = 0; v < g.n; v++) { const d = cs[v] - margin; K[v] = S[v] > d ? S[v] : d; }
+    const rn = rk / 2.5;
+    const R = rn < 1.5 * h ? K : openField(g, K, rn);
+    for (let v = 0; v < g.n; v++) if (R[v] < result[v]) result[v] = R[v];
+    if (R === K) break;
+    rk = rn;
+    Ok = openField(g, S, rn);
+  }
+  return result;
+}
+
+// Rolling-ball fillets on a signed distance field.
+// rIn: ball rolls outside and fills inside corners (closing).
+// rOut: ball rolls inside and rounds outside edges (opening); thin parts are kept when keepThin is set.
+function filletField(g, phi, rIn, rOut, progress, keepThin) {
+  let s = phi;
+  if (rIn > 0) {
+    const a = closeField(g, s, rIn);
+    s = rOut > 0 ? redistance(g, a, 0) : a;
+    if (progress) progress(0.5);
+  }
+  if (rOut > 0) {
+    const o = openField(g, s, rOut);
+    s = keepThin ? keepThinParts(g, s, rOut, o) : o;
+  }
+  return s;
+}
+
+// Continue the part below its base so processes leave the bottom face alone.
+function mirrorBase(g, phi, zb) {
+  const out = phi.slice();
+  const k0 = (zb - g.oz) / g.h, nxy = g.nx * g.ny;
+  for (let k = 0; k < Math.min(g.nz, Math.ceil(k0)); k++) {
+    const m = Math.min(g.nz - 1.001, 2 * k0 - k);
+    const mi = Math.floor(m), f = m - mi;
+    for (let v = k * nxy, w = mi * nxy, e = v + nxy; v < e; v++, w++) {
+      const r = phi[w] * (1 - f) + phi[w + nxy] * f;
+      if (r < out[v]) out[v] = r;
+    }
+  }
+  return out;
+}
+
+function cutBase(g, phi, zb) {
+  const nxy = g.nx * g.ny;
+  for (let k = 0; k < g.nz; k++) {
+    const d = zb - (g.oz + k * g.h);
+    for (let v = k * nxy, e = v + nxy; v < e; v++) if (d > phi[v]) phi[v] = d;
+  }
+  return phi;
+}
+
+// ---------- watertight marching cubes (tables generated here) ----------
+const MC = (() => {
+  const edges = [];
+  for (let c = 0; c < 8; c++) for (let a = 0; a < 3; a++) if (!(c & (1 << a))) edges.push([c, c | (1 << a), a]);
+  // corners of each face, counter-clockwise seen from outside the cube
+  const faces = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+  const edgeId = (a, b) => edges.findIndex(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+  const onFaces = edges.map(e => faces.reduce((m, f, i) => (f.includes(e[0]) && f.includes(e[1]) ? m | (1 << i) : m), 0));
+  const table = [];
+  for (let mask = 0; mask < 256; mask++) {
+    const next = new Array(12).fill(-1);
+    for (const f of faces) {
+      const s = f.map(c => (mask >> c) & 1);
+      for (let i = 0; i < 4; i++) {
+        if (s[i] || !s[(i + 1) % 4]) continue; // find where the walk enters the solid
+        let j = (i + 1) % 4;
+        while (s[(j + 1) % 4]) j = (j + 1) % 4;
+        next[edgeId(f[i], f[(i + 1) % 4])] = edgeId(f[j], f[(j + 1) % 4]);
+      }
+    }
+    const tris = [], centres = [], seen = new Array(12).fill(false);
+    for (let start = 0; start < 12; start++) {
+      if (next[start] < 0 || seen[start]) continue;
+      const loop = [];
+      for (let e = start; !seen[e]; e = next[e]) { seen[e] = true; loop.push(e); }
+      const len = loop.length;
+      // a fan diagonal must not lie in a cube face, or the neighbour cube could reuse it
+      let pivot = -1;
+      for (let p = 0; p < len && pivot < 0; p++) {
+        let ok = true;
+        for (let q = 2; q <= len - 2; q++) if (onFaces[loop[p]] & onFaces[loop[(p + q) % len]]) ok = false;
+        if (ok) pivot = p;
+      }
+      if (pivot >= 0) {
+        for (let q = 1; q <= len - 2; q++) tris.push(loop[pivot], loop[(pivot + q) % len], loop[(pivot + q + 1) % len]);
+      } else {
+        const c = 12 + centres.length;
+        centres.push(loop);
+        for (let q = 0; q < len; q++) tris.push(c, loop[q], loop[(q + 1) % len]);
+      }
+    }
+    const used = [...new Set(tris.filter(e => e < 12).concat(...centres))];
+    table.push({ tris, centres, used });
+  }
+  return { edges, table };
+})();
+
+// Surface phi == 0 as an indexed mesh in mm.
+function polygonise(g, phi) {
+  const { nx, ny, nz, h } = g;
+  const nxy = nx * ny;
+  // keep the surface closed if it ever reaches the grid border
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+    const border = k === 0 || k === nz - 1 || j === 0 || j === ny - 1;
+    for (let i = 0; i < nx; i += border ? 1 : nx - 1) {
+      const v = i + nx * (j + ny * k);
+      if (phi[v] < 0) phi[v] = 0.5 * h;
+    }
+  }
+  let pos = new Float32Array(3 << 16), np = 0;
+  let ind = new Uint32Array(3 << 17), ni = 0;
+  const addVertex = (x, y, z) => {
+    if (np * 3 === pos.length) { const m = new Float32Array(pos.length * 2); m.set(pos); pos = m; }
+    pos[3 * np] = x; pos[3 * np + 1] = y; pos[3 * np + 2] = z;
+    return np++;
+  };
+  let x0 = new Int32Array(nxy).fill(-1), y0 = new Int32Array(nxy).fill(-1);
+  let x1 = new Int32Array(nxy).fill(-1), y1 = new Int32Array(nxy).fill(-1);
+  const zc = new Int32Array(nxy).fill(-1);
+  const corner = [0, 1, nx, nx + 1, nxy, nxy + 1, nxy + nx, nxy + nx + 1];
+  const local = new Int32Array(16), val = new Float64Array(8);
+  for (let k = 0; k < nz - 1; k++) {
+    x1.fill(-1); y1.fill(-1); zc.fill(-1);
+    for (let j = 0; j < ny - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const v = i + nx * j + nxy * k;
+        let mask = 0;
+        for (let c = 0; c < 8; c++) { val[c] = phi[v + corner[c]]; if (val[c] < 0) mask |= 1 << c; }
+        if (mask === 0 || mask === 255) continue;
+        const cell = MC.table[mask];
+        for (const e of cell.used) {
+          const [c0, c1, axis] = MC.edges[e];
+          const bx = i + (c0 & 1), by = j + ((c0 >> 1) & 1), top = (c0 >> 2) & 1;
+          const cache = axis === 2 ? zc : axis === 0 ? (top ? x1 : x0) : (top ? y1 : y0);
+          const key = bx + nx * by;
+          let id = cache[key];
+          if (id < 0) {
+            let t = val[c0] / (val[c0] - val[c1]);
+            t = t < 0.002 ? 0.002 : t > 0.998 ? 0.998 : t;
+            const p = [bx, by, k + top];
+            p[axis] += t;
+            id = cache[key] = addVertex(g.ox + p[0] * h, g.oy + p[1] * h, g.oz + p[2] * h);
+          }
+          local[e] = id;
+        }
+        for (let c = 0; c < cell.centres.length; c++) {
+          let x = 0, y = 0, z = 0;
+          const loop = cell.centres[c];
+          for (const e of loop) { const id = local[e]; x += pos[3 * id]; y += pos[3 * id + 1]; z += pos[3 * id + 2]; }
+          local[12 + c] = addVertex(x / loop.length, y / loop.length, z / loop.length);
+        }
+        if (ni + cell.tris.length > ind.length) { const m = new Uint32Array(ind.length * 2); m.set(ind); ind = m; }
+        for (const e of cell.tris) ind[ni++] = local[e];
+      }
+    }
+    let t = x0; x0 = x1; x1 = t;
+    t = y0; y0 = y1; y1 = t;
+  }
+  return { positions: pos.slice(0, np * 3), indices: ind.slice(0, ni) };
+}
+
+function meshStats(mesh) {
+  const p = mesh.positions, t = mesh.indices;
+  let vol = 0, area = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 3 * t[i], b = 3 * t[i + 1], c = 3 * t[i + 2];
+    const ax = p[a], ay = p[a + 1], az = p[a + 2];
+    const ux = p[b] - ax, uy = p[b + 1] - ay, uz = p[b + 2] - az;
+    const vx = p[c] - ax, vy = p[c + 1] - ay, vz = p[c + 2] - az;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    area += Math.hypot(cx, cy, cz) / 2;
+    vol += (ax * cx + ay * cy + az * cz) / 6;
+  }
+  const bb = p.length ? bboxOf(p) : { min: [0, 0, 0], max: [0, 0, 0] };
+  return { volume: vol, area, triangles: t.length / 3, size: [0, 1, 2].map(a => bb.max[a] - bb.min[a]), bbox: bb };
+}
+
+// Every edge must be used exactly once in each direction.
+function isWatertight(mesh) {
+  const t = mesh.indices, n = mesh.positions.length / 3;
+  const open = new Map();
+  for (let i = 0; i < t.length; i += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = t[i + e], b = t[i + (e + 1) % 3];
+      const key = a < b ? a * n + b : b * n + a;
+      const dir = a < b ? 1 : 1000;
+      open.set(key, (open.get(key) || 0) + dir);
+    }
+  }
+  let bad = 0;
+  for (const v of open.values()) if (v !== 1001) bad++;
+  return bad === 0;
+}
+
+function vertexNormals(mesh) {
+  const p = mesh.positions, t = mesh.indices;
+  const nrm = new Float32Array(p.length);
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 3 * t[i], b = 3 * t[i + 1], c = 3 * t[i + 2];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    for (const q of [a, b, c]) { nrm[q] += cx; nrm[q + 1] += cy; nrm[q + 2] += cz; }
+  }
+  for (let q = 0; q < nrm.length; q += 3) {
+    const l = Math.hypot(nrm[q], nrm[q + 1], nrm[q + 2]) || 1;
+    nrm[q] /= l; nrm[q + 1] /= l; nrm[q + 2] /= l;
+  }
+  return nrm;
+}
+
+// Trilinear sample of a grid field at a point given in mm.
+function sample(g, f, x, y, z) {
+  let u = (x - g.ox) / g.h, v = (y - g.oy) / g.h, w = (z - g.oz) / g.h;
+  u = Math.max(0, Math.min(g.nx - 1.001, u));
+  v = Math.max(0, Math.min(g.ny - 1.001, v));
+  w = Math.max(0, Math.min(g.nz - 1.001, w));
+  const i = u | 0, j = v | 0, k = w | 0, a = u - i, b = v - j, c = w - k;
+  const o = i + g.nx * (j + g.ny * k), sx = 1, sy = g.nx, sz = g.nx * g.ny;
+  const x00 = f[o] + (f[o + sx] - f[o]) * a, x10 = f[o + sy] + (f[o + sy + sx] - f[o + sy]) * a;
+  const x01 = f[o + sz] + (f[o + sz + sx] - f[o + sz]) * a, x11 = f[o + sz + sy] + (f[o + sz + sy + sx] - f[o + sz + sy]) * a;
+  const y0 = x00 + (x10 - x00) * b, y1 = x01 + (x11 - x01) * b;
+  return y0 + (y1 - y0) * c;
+}
+
+// ---------- mesh clean-up, simplification, STL and ZIP ----------
+
+// Connected pieces of a mesh. Optionally drops tiny floating crumbs.
+function cleanPieces(mesh, minVolume) {
+  const p = mesh.positions, t = mesh.indices, nv = p.length / 3;
+  const parent = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) parent[i] = i;
+  const root = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let i = 0; i < t.length; i += 3) {
+    const a = root(t[i]);
+    parent[root(t[i + 1])] = a;
+    parent[root(t[i + 2])] = a;
+  }
+  const volume = new Map();
+  for (let i = 0; i < t.length; i += 3) {
+    const a = 3 * t[i], b = 3 * t[i + 1], c = 3 * t[i + 2];
+    const v = (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) +
+      p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+    const r = root(t[i]);
+    volume.set(r, (volume.get(r) || 0) + v);
+  }
+  let pieces = 0, drop = 0;
+  for (const v of volume.values()) { if (Math.abs(v) >= minVolume) pieces += v > 0 ? 1 : 0; else drop++; }
+  if (!drop) return { mesh, pieces };
+  const map = new Int32Array(nv).fill(-1);
+  const positions = [], indices = [];
+  for (let i = 0; i < t.length; i += 3) {
+    if (Math.abs(volume.get(root(t[i]))) < minVolume) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = t[i + k];
+      if (map[v] < 0) { map[v] = positions.length / 3; positions.push(p[3 * v], p[3 * v + 1], p[3 * v + 2]); }
+      indices.push(map[v]);
+    }
+  }
+  return { mesh: { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, pieces };
+}
+
+// Quadric edge collapse that keeps the mesh closed and manifold.
+// tolerance: largest allowed deviation from the input planes, mm.
+function decimate(mesh, tolerance) {
+  const nv = mesh.positions.length / 3, nt = mesh.indices.length / 3;
+  const P = Float64Array.from(mesh.positions), T = Int32Array.from(mesh.indices);
+  const alive = new Uint8Array(nt).fill(1);
+  const head = new Int32Array(nv).fill(-1), tail = new Int32Array(nv).fill(-1), link = new Int32Array(nt * 3).fill(-1);
+  const Q = new Float64Array(nv * 10);
+  const normalOf = (a, b, c, out) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    out[0] = uy * vz - uz * vy; out[1] = uz * vx - ux * vz; out[2] = ux * vy - uy * vx;
+    return Math.hypot(out[0], out[1], out[2]);
+  };
+  const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], N0 = [0, 0, 0], N1 = [0, 0, 0];
+  const load = (v, out) => { out[0] = P[3 * v]; out[1] = P[3 * v + 1]; out[2] = P[3 * v + 2]; };
+  for (let f = 0; f < nt; f++) {
+    for (let k = 0; k < 3; k++) {
+      const c = 3 * f + k, v = T[c];
+      if (head[v] < 0) head[v] = c; else link[tail[v]] = c;
+      tail[v] = c;
+    }
+    load(T[3 * f], A); load(T[3 * f + 1], B); load(T[3 * f + 2], C);
+    const len = normalOf(A, B, C, N0);
+    if (!(len > 1e-20)) continue;
+    const a = N0[0] / len, b = N0[1] / len, c = N0[2] / len, d = -(a * A[0] + b * A[1] + c * A[2]);
+    const q = [a * a, a * b, a * c, a * d, b * b, b * c, b * d, c * c, c * d, d * d];
+    for (let k = 0; k < 3; k++) { const o = 10 * T[3 * f + k]; for (let m = 0; m < 10; m++) Q[o + m] += q[m]; }
+  }
+  const ring = (v, faces) => {
+    faces.length = 0;
+    for (let c = head[v]; c >= 0; c = link[c]) { const f = (c / 3) | 0; if (alive[f]) faces.push(f); }
+  };
+  const q = new Float64Array(10), best = [0, 0, 0];
+  const errorAt = (x, y, z) => q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y +
+    2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
+  const placeVertex = (u, v) => {
+    for (let m = 0; m < 10; m++) q[m] = Q[10 * u + m] + Q[10 * v + m];
+    const [a, b, c, d, e, f, g, h, i] = q;
+    const det = a * (e * h - f * f) - b * (b * h - f * c) + c * (b * f - e * c);
+    const mx = (P[3 * u] + P[3 * v]) / 2, my = (P[3 * u + 1] + P[3 * v + 1]) / 2, mz = (P[3 * u + 2] + P[3 * v + 2]) / 2;
+    if (Math.abs(det) > 1e-8) {
+      const x = -(d * (e * h - f * f) - b * (g * h - f * i) + c * (g * f - e * i)) / det;
+      const y = -(a * (g * h - i * f) - d * (b * h - f * c) + c * (b * i - g * c)) / det;
+      const z = -(a * (e * i - g * f) - b * (b * i - g * c) + d * (b * f - e * c)) / det;
+      const edge = Math.hypot(P[3 * u] - P[3 * v], P[3 * u + 1] - P[3 * v + 1], P[3 * u + 2] - P[3 * v + 2]);
+      if (Math.hypot(x - mx, y - my, z - mz) <= edge) { best[0] = x; best[1] = y; best[2] = z; return errorAt(x, y, z); }
+    }
+    let low = Infinity;
+    for (const [x, y, z] of [[mx, my, mz], [P[3 * u], P[3 * u + 1], P[3 * u + 2]], [P[3 * v], P[3 * v + 1], P[3 * v + 2]]]) {
+      const err = errorAt(x, y, z);
+      if (err < low) { low = err; best[0] = x; best[1] = y; best[2] = z; }
+    }
+    return low;
+  };
+  const fu = [], fv = [];
+  const quality = (a, b, c, area2) => {
+    const s = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 + (b[0] - c[0]) ** 2 + (b[1] - c[1]) ** 2 +
+      (b[2] - c[2]) ** 2 + (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2 + (c[2] - a[2]) ** 2;
+    return s > 0 ? 2 * Math.sqrt(3) * area2 / s : 0;
+  };
+  const collapse = (u, v) => {
+    ring(u, fu); ring(v, fv);
+    if (fu.length + fv.length > 32) return false;
+    const apex = [], nu = new Set();
+    for (const f of fu) for (let k = 0; k < 3; k++) nu.add(T[3 * f + k]);
+    for (const f of fu) {
+      const a = T[3 * f], b = T[3 * f + 1], c = T[3 * f + 2];
+      if (a === v || b === v || c === v) apex.push(a + b + c - u - v);
+    }
+    if (apex.length !== 2 || apex[0] === apex[1]) return false;
+    // link condition: u and v may share only the two apex vertices
+    for (const f of fv) for (let k = 0; k < 3; k++) {
+      const w = T[3 * f + k];
+      if (w !== u && w !== v && w !== apex[0] && w !== apex[1] && nu.has(w)) return false;
+    }
+    for (const [faces, moving, other] of [[fu, u, v], [fv, v, u]]) {
+      for (const f of faces) {
+        const ids = [T[3 * f], T[3 * f + 1], T[3 * f + 2]];
+        if (ids.includes(other)) continue;
+        load(ids[0], A); load(ids[1], B); load(ids[2], C);
+        const l0 = normalOf(A, B, C, N0), q0 = quality(A, B, C, l0);
+        const k = ids.indexOf(moving), M = k === 0 ? A : k === 1 ? B : C;
+        M[0] = best[0]; M[1] = best[1]; M[2] = best[2];
+        const l1 = normalOf(A, B, C, N1), q1 = quality(A, B, C, l1);
+        if (!(l1 > 1e-12)) return false;
+        if (l0 > 1e-12 && (N0[0] * N1[0] + N0[1] * N1[1] + N0[2] * N1[2]) / (l0 * l1) < 0.4) return false;
+        if (q1 < 0.08 && q1 < q0) return false;
+      }
+    }
+    P[3 * u] = best[0]; P[3 * u + 1] = best[1]; P[3 * u + 2] = best[2];
+    for (let m = 0; m < 10; m++) Q[10 * u + m] += Q[10 * v + m];
+    for (const f of fv) {
+      const ids = [T[3 * f], T[3 * f + 1], T[3 * f + 2]];
+      if (ids.includes(u)) { alive[f] = 0; continue; }
+      T[3 * f + ids.indexOf(v)] = u;
+    }
+    if (head[v] >= 0) { link[tail[u]] = head[v]; tail[u] = tail[v]; head[v] = -1; }
+    return true;
+  };
+  const limit = tolerance * tolerance;
+  const touched = new Int32Array(nv);
+  const schedule = [0.001, 0.01, 0.05, 0.2, 0.5, 1, 1, 1, 1, 1];
+  for (let pass = 0; pass < schedule.length; pass++) {
+    let count = 0;
+    const threshold = limit * schedule[pass];
+    for (let f = 0; f < nt; f++) {
+      if (!alive[f]) continue;
+      for (let k = 0; k < 3; k++) {
+        const u = T[3 * f + k], v = T[3 * f + (k + 1) % 3];
+        if (touched[u] === pass + 1 || touched[v] === pass + 1) continue;
+        if (placeVertex(u, v) > threshold) continue;
+        if (!collapse(u, v)) continue;
+        touched[u] = pass + 1;
+        count++;
+        break;
+      }
+    }
+    if (!count && schedule[pass] === 1) break;
+  }
+  const map = new Int32Array(nv).fill(-1);
+  const positions = [], indices = [];
+  for (let f = 0; f < nt; f++) {
+    if (!alive[f]) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = T[3 * f + k];
+      if (map[v] < 0) { map[v] = positions.length / 3; positions.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); }
+      indices.push(map[v]);
+    }
+  }
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}
+
+function writeSTL(mesh) {
+  const p = mesh.positions, t = mesh.indices, nt = t.length / 3;
+  const buf = new ArrayBuffer(84 + 50 * nt);
+  const dv = new DataView(buf);
+  const title = 'Virtual Tumbler binary STL (mm)';
+  for (let i = 0; i < title.length; i++) dv.setUint8(i, title.charCodeAt(i));
+  dv.setUint32(80, nt, true);
+  for (let f = 0, o = 84; f < nt; f++, o += 50) {
+    const a = 3 * t[3 * f], b = 3 * t[3 * f + 1], c = 3 * t[3 * f + 2];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true);
+    [a, b, c].forEach((q, k) => {
+      for (let d = 0; d < 3; d++) dv.setFloat32(o + 12 + 12 * k + 4 * d, p[q + d], true);
+    });
+  }
+  return new Uint8Array(buf);
+}
+
+function crc32(data) {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i++) crc = table[(crc ^ data[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// A ZIP archive holding one file.
+async function zipSingle(name, data) {
+  let body = data, method = 0;
+  if (typeof CompressionStream === 'function') {
+    try {
+      const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      body = new Uint8Array(await new Response(stream).arrayBuffer());
+      method = 8;
+    } catch (e) { body = data; method = 0; }
+  }
+  const fname = new TextEncoder().encode(name);
+  const crc = crc32(data);
+  const out = new Uint8Array(30 + fname.length + body.length + 46 + fname.length + 22);
+  const dv = new DataView(out.buffer);
+  const u16 = (o, v) => dv.setUint16(o, v, true), u32 = (o, v) => dv.setUint32(o, v >>> 0, true);
+  const date = ((2026 - 1980) << 9) | (1 << 5) | 1;
+  u32(0, 0x04034b50); u16(4, 20); u16(6, 0x0800); u16(8, method); u16(12, date);
+  u32(14, crc); u32(18, body.length); u32(22, data.length); u16(26, fname.length);
+  out.set(fname, 30);
+  out.set(body, 30 + fname.length);
+  const c = 30 + fname.length + body.length;
+  u32(c, 0x02014b50); u16(c + 4, 20); u16(c + 6, 20); u16(c + 8, 0x0800); u16(c + 10, method); u16(c + 14, date);
+  u32(c + 16, crc); u32(c + 20, body.length); u32(c + 24, data.length); u16(c + 28, fname.length);
+  out.set(fname, c + 46);
+  const e = c + 46 + fname.length;
+  u32(e, 0x06054b50); u16(e + 8, 1); u16(e + 10, 1); u32(e + 12, 46 + fname.length); u32(e + 16, c);
+  return out;
+}
+
+// ---------- built-in demo part: bracket with boss, hole, gussets, slot and pins ----------
+function demoPart() {
+  const out = [];
+  const tri = (a, b, c) => out.push(...a, ...b, ...c);
+  const quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+  const box = (x0, y0, z0, x1, y1, z1) => {
+    const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    for (const [a, b, c, d] of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) quad(v[a], v[b], v[c], v[d]);
+  };
+  const ring = (cx, cy, r, z, i, n) => [cx + r * Math.cos(2 * Math.PI * i / n), cy + r * Math.sin(2 * Math.PI * i / n), z];
+  const cylinder = (cx, cy, r, z0, z1, n = 56) => {
+    for (let i = 0; i < n; i++) {
+      quad(ring(cx, cy, r, z0, i, n), ring(cx, cy, r, z0, i + 1, n), ring(cx, cy, r, z1, i + 1, n), ring(cx, cy, r, z1, i, n));
+      tri([cx, cy, z1], ring(cx, cy, r, z1, i, n), ring(cx, cy, r, z1, i + 1, n));
+      tri([cx, cy, z0], ring(cx, cy, r, z0, i + 1, n), ring(cx, cy, r, z0, i, n));
+    }
+  };
+  const tube = (cx, cy, ro, ri, z0, z1, n = 72) => {
+    for (let i = 0; i < n; i++) {
+      const o = (z, k) => ring(cx, cy, ro, z, k, n), q = (z, k) => ring(cx, cy, ri, z, k, n);
+      quad(o(z0, i), o(z0, i + 1), o(z1, i + 1), o(z1, i));
+      quad(q(z0, i + 1), q(z0, i), q(z1, i), q(z1, i + 1));
+      quad(q(z1, i), o(z1, i), o(z1, i + 1), q(z1, i + 1));
+      quad(q(z0, i + 1), o(z0, i + 1), o(z0, i), q(z0, i));
+    }
+  };
+  // triangular rib: profile in (y,z), thickness along x
+  const rib = (x0, x1, a, b, c) => {
+    const P = (x, p) => [x, p[0], p[1]];
+    tri(P(x0, a), P(x0, c), P(x0, b));
+    tri(P(x1, a), P(x1, b), P(x1, c));
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) quad(P(x0, p), P(x0, q), P(x1, q), P(x1, p));
+  };
+  box(0, 0, 0, 60, 42, 7);                        // base plate
+  box(0, 34, 3, 60, 42, 32);                      // back wall
+  rib(3, 7, [34.6, 6.4], [34.6, 25], [16, 6.4]);  // gussets
+  rib(53, 57, [34.6, 6.4], [34.6, 25], [16, 6.4]);
+  tube(19, 17, 9, 4.2, 6.2, 19);                  // boss with blind hole
+  box(35, 8, 6.2, 41, 24, 16);                    // two blocks with a 2.4 mm slot
+  box(43.4, 8, 6.2, 49.4, 24, 16);
+  cylinder(31.5, 6, 2, 6.2, 15);                  // pin, 4 mm
+  cylinder(54, 9, 2.6, 6.2, 12);
+  return Float32Array.from(out);
+}
+
+// ---------- session: holds the part and its history, runs commands ----------
+const MAX_VOXELS = 1.8e7;
+
+// Compact snapshot of a field: only the sign and the distance near the surface matter.
+function packField(g, phi) {
+  const q = new Int8Array(g.n), k = 32 / g.h;
+  for (let v = 0; v < g.n; v++) {
+    let x = Math.round(phi[v] * k);
+    x = x > 127 ? 127 : x < -127 ? -127 : x;
+    q[v] = x !== 0 ? x : (phi[v] < 0 ? -1 : 1);
+  }
+  return { g, q };
+}
+
+function unpackField(s) {
+  const f = new Float32Array(s.g.n), k = s.g.h / 32;
+  for (let v = 0; v < f.length; v++) f[v] = s.q[v] * k;
+  return f;
+}
+
+const DEFAULT_SOFTNESS = { tumble: 8, acid: 5, blast: 2 };
+
+function unionBox(a, b) {
+  return { min: a.min.map((v, i) => Math.min(v, b.min[i])), max: a.max.map((v, i) => Math.max(v, b.max[i])) };
+}
+
+function createSession(post) {
+  const S = {
+    g: null, tris: null, solid: null, hasRepair: false, rawStats: null, name: 'part', phi0: null, cur: null, exact: true, original: true,
+    bbox: null, bbox0: null, refPoints: null, stats0: null,
+    history: [], timeline: [], stop: false, busy: false,
+    zones: [], zoneMeshes: new Map(), zoneCache: new Map(),
+  };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const now = () => performance.now();
+  const baseZ = () => S.bbox0.min[2];
+
+  function needPart() {
+    if (!S.g) throw new Error('Open a model first.');
+  }
+
+  function fullField() {
+    if (!S.exact) { S.cur = redistance(S.g, S.cur, 0); S.exact = true; }
+    return S.cur;
+  }
+
+  // Weight map of the protect zones on the current grid (255 = full effect), or null.
+  function zoneWeights() {
+    if (!S.zones.some(z => z && z.on !== false)) return null;
+    const g = S.g, key = [g.nx, g.ny, g.nz, g.ox, g.oy, g.oz, g.h].join('|');
+    const stlField = z => {
+      const soup = S.zoneMeshes.get(z.id);
+      if (!soup) throw new Error('The second model for a zone is missing. Load it again.');
+      const k = z.id + '|' + key;
+      if (!S.zoneCache.has(k)) {
+        for (const old of S.zoneCache.keys()) if (old.startsWith(z.id + '|')) S.zoneCache.delete(old);
+        S.zoneCache.set(k, voxelize(soup, g).phi);
+      }
+      return S.zoneCache.get(k);
+    };
+    return influenceMap(g, S.zones, S.bbox0, stlField);
+  }
+
+  // Make sure there is free grid space around the part for processes that grow it.
+  function ensureRoom(margin) {
+    const g2 = grownGrid(S.g, S.bbox, margin, MAX_VOXELS * 1.5);
+    if (g2 === S.g) return;
+    const phi0 = voxelize(S.solid, g2).phi;
+    S.cur = S.original ? phi0.slice() : redistance(g2, regrid(S.g, S.cur, g2), 0);
+    S.phi0 = phi0;
+    S.g = g2;
+    S.exact = true;
+  }
+
+  function record() {
+    return { snap: S.original ? null : packField(S.g, S.cur), original: S.original, bbox: S.bbox };
+  }
+
+  function restore(rec) {
+    S.original = rec.original;
+    S.bbox = rec.bbox;
+    if (rec.original || rec.base) { S.cur = S.phi0.slice(); S.exact = true; return; }
+    const f = unpackField(rec.snap);
+    if (rec.snap.g === S.g) { S.cur = f; S.exact = false; }
+    else { S.cur = redistance(S.g, regrid(rec.snap.g, f, S.g), 0); S.exact = true; }
+  }
+
+  function remember(label, rec) {
+    S.history.push(Object.assign({ label }, rec));
+    const keep = Math.max(3, Math.min(12, Math.floor(3e8 / S.g.n)));
+    while (S.history.length > keep) S.history.shift();
+  }
+
+  // Display mesh of a field, coloured by how far it moved from the loaded part.
+  function view(field) {
+    const g = S.g;
+    const cleaned = cleanPieces(polygonise(g, field), Math.pow(2.5 * g.h, 3));
+    const mesh = cleaned.mesh, p = mesh.positions;
+    const dev = new Float32Array(p.length / 3);
+    let added = 0, removed = 0, buried = 0;
+    for (let v = 0; v < dev.length; v++) {
+      const d = sample(g, S.phi0, p[3 * v], p[3 * v + 1], p[3 * v + 2]);
+      dev[v] = d;
+      if (d > added) added = d;
+    }
+    // seen from the loaded surface: how far was it cut back, or how deep is it now covered
+    const r = S.refPoints;
+    for (let i = 0; i < r.length; i += 3) {
+      const d = sample(g, field, r[i], r[i + 1], r[i + 2]);
+      if (d > removed) removed = d;
+      else if (-d > buried) buried = -d;
+    }
+    const s = meshStats(mesh);
+    return {
+      positions: p, normals: vertexNormals(mesh), indices: mesh.indices, dev,
+      stats: { volume: s.volume, area: s.area, triangles: s.triangles, size: s.size, bbox: s.bbox, pieces: cleaned.pieces, added, removed: Math.min(removed, 1e3), buried: Math.min(buried, 1e3) },
+      original: false,
+    };
+  }
+
+  // The untouched part is shown with the file's own triangles.
+  function originalView() {
+    const t = S.tris, n = t.length / 3;
+    const normals = new Float32Array(t.length), indices = new Uint32Array(n);
+    for (let i = 0; i < n; i++) indices[i] = i;
+    for (let o = 0; o < t.length; o += 9) {
+      const ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2];
+      const vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      const l = Math.hypot(x, y, z) || 1;
+      x /= l; y /= l; z /= l;
+      for (let k = 0; k < 9; k += 3) { normals[o + k] = x; normals[o + k + 1] = y; normals[o + k + 2] = z; }
+    }
+    return { positions: t.slice(), normals, indices, dev: new Float32Array(n), stats: Object.assign({}, S.rawStats || S.stats0), original: true };
+  }
+
+  const currentView = () => (S.original ? originalView() : view(S.cur.slice()));
+  const withState = (v, extra) => Object.assign({ view: v, undo: S.history.length }, extra);
+
+  const commands = {
+    async load({ buffer, name, demo, resolution, unit, repair }, progress) {
+      progress(0.02, 'Reading file');
+      let tris = demo ? demoPart() : parseModel(buffer, name);
+      if (unit && unit !== 1) tris = tris.map(v => v * unit);
+      const bb = bboxOf(tris);
+      const size = bb.max.map((v, i) => v - bb.min[i]);
+      if (!(Math.max(...size) > 0) || !(Math.min(...size) > 0)) throw new Error('The model is flat or empty.');
+      const g = makeGrid(bb, resolution, MAX_VOXELS);
+      let solid = tris, report = null, damaged = false;
+      if (repair !== false) {
+        progress(0.04, 'Checking and repairing the mesh');
+        let rep = repairMesh(tris, 0.3 * g.h);
+        // a mesh whose triangles do not quite touch is full of cracks: join points that are a little further apart
+        if (rep.report.holeEdges > 0.6 * rep.report.triangles) {
+          const alt = repairMesh(tris, 0.8 * g.h);
+          if (alt.report.holeEdges / alt.report.triangles < rep.report.holeEdges / rep.report.triangles) rep = alt;
+        }
+        report = rep.report;
+        damaged = report.holes > 0 || report.flipped > 0 || report.duplicates > 0 || report.nonManifoldEdges > 0;
+        if (damaged) solid = rep.tris;
+      }
+      progress(0.08, 'Building the voxel model');
+      const vx = voxelize(solid, g, p => progress(0.08 + 0.82 * p, 'Building the voxel model'));
+      if (vx.solidVoxels < 8) throw new Error('No solid volume found. The model must be a closed body.');
+      progress(0.93, 'Meshing');
+      const mesh0 = polygonise(g, vx.phi.slice());
+      const s = meshStats(mesh0);
+      const raw = tris.length / 9;
+      Object.assign(S, {
+        g, tris, solid, hasRepair: damaged, name: demo ? 'demo bracket' : name, phi0: vx.phi, cur: vx.phi.slice(), exact: true, original: !damaged,
+        bbox: bb, bbox0: bb, refPoints: mesh0.positions, history: [], timeline: [],
+        stats0: { volume: s.volume, area: s.area, triangles: damaged ? s.triangles : raw, size, bbox: bb, pieces: cleanPieces(mesh0, 0).pieces, added: 0, removed: 0, buried: 0 },
+        rawStats: { volume: s.volume, area: s.area, triangles: raw, size, bbox: bb, pieces: 1, added: 0, removed: 0, buried: 0 },
+      });
+      const warnings = [];
+      if (vx.disagreement > 0.002 && repair === false) warnings.push('This mesh has holes or flipped faces. Turn on repair to fix them.');
+      else if (vx.disagreement > 0.01) warnings.push('The mesh is badly damaged and some areas may still be wrong. Check the result carefully.');
+      if (Math.max(...size) < 5) warnings.push('The part is under 5 mm. If the file is in inches or metres, change the file units.');
+      if (Math.max(...size) > 1000) warnings.push('The part is over 1 m. Check the file units.');
+      const info = { name: S.name, h: g.h, grid: [g.nx, g.ny, g.nz], size, volume0: s.volume, warnings, repair: report && Object.assign({ damaged }, report) };
+      return withState(currentView(), { info, raw: damaged ? originalView() : null });
+    },
+
+    // Which surface can a grain of this diameter touch?
+    async reach({ grain, keepBase }, progress) {
+      needPart();
+      const g = S.g, R = grain / 2;
+      progress(0.2, 'Rolling the grain over the part');
+      let phi = fullField();
+      if (keepBase) phi = redistance(g, mirrorBase(g, phi, baseZ()), 0);
+      const centres = reachGap(g, phi, R, S.bbox);
+      progress(0.8, 'Colouring');
+      const v = view(S.cur.slice());
+      const p = v.positions, protect = new Float32Array(p.length / 3);
+      let hidden = 0;
+      for (let i = 0; i < protect.length; i++) {
+        const x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2];
+        const gap = sample(g, phi, x, y, z) - sample(centres.grid, centres.field, x, y, z) - R;
+        let w = Math.max(0, Math.min(1, (gap - 0.3 * g.h) / (0.9 * g.h)));
+        if (keepBase && z < baseZ() + 0.7 * g.h) w = 1;
+        protect[i] = w;
+        if (w > 0.5) hidden++;
+      }
+      v.protect = protect;
+      return withState(v, { protectedShare: protect.length ? hidden / protect.length : 0 });
+    },
+
+    // Slow processes: tumble (grain limited), acid (everywhere), blast (line of sight), fill (adds material).
+    // amount = material removed (fill: meniscus radius); softness = edge radius / amount.
+    async run({ mode, amount, softness, coating, grain, keepBase, blast }, progress, frame) {
+      needPart();
+      if (!(amount > 0)) throw new Error('Set an amount above zero.');
+      const additive = mode === 'fill';
+      let radius, depth;
+      if (additive) { radius = amount; depth = amount * (coating >= 0 ? coating : 0.15); }
+      else { depth = amount; radius = Math.max(depth, (softness > 0 ? softness : DEFAULT_SOFTNESS[mode] || 5) * depth); }
+      progress(0, 'Preparing');
+      await tick();
+      S.stop = false;
+      if (additive) ensureRoom(Math.max(radius, depth) + 8 * S.g.h);
+      const before = record();
+      const g = S.g, zb = baseZ();
+      let phi = fullField().slice();
+      if (keepBase) phi = redistance(g, mirrorBase(g, phi, zb), 0);
+      const plan = planFlow(g, radius, depth);
+      const R = grain / 2;
+      const useReach = mode === 'tumble' && R > 0.75 * g.h;
+      const useBlast = mode === 'blast';
+      const zw = zoneWeights();
+      const refreshes = useBlast ? Math.min(8, Math.max(3, Math.ceil(depth / (1.5 * g.h)))) : 3;
+      const margin = (depth + 0.4 * radius) / refreshes + g.h;
+      const exposure = f => useReach ? reachWeights(g, f, R, S.bbox) : useBlast ? blastWeights(g, f, blast || 'all', margin) : null;
+      const weight = mulWeights(exposure(phi), zw);
+      const F = createFlow(g, phi, { additive, a: plan.a, beta: plan.beta, weight });
+      const finished = () => { const f = F.phi.slice(); if (keepBase) cutBase(g, f, zb); return f; };
+      const slots = Math.max(8, Math.min(40, Math.floor(1.6e8 / g.n)));
+      const every = Math.max(1, Math.ceil(plan.steps / slots));
+      const timeline = [Object.assign({ at: 0 }, before)];
+      let step = 0, lastFrame = now(), refresh = 1, bbox = S.bbox, gone = false;
+      while (step < plan.steps && !S.stop) {
+        const t0 = now();
+        do {
+          flowStep(F);
+          step++;
+          if ((useReach || useBlast) && refresh < refreshes && step >= plan.steps * refresh / refreshes && plan.steps > 30) {
+            F.weight = mulWeights(exposure(redistance(g, F.phi, 0)), zw);
+            refresh++;
+          }
+          if (step % every === 0 || step === plan.steps) timeline.push({ at: step / plan.steps, snap: packField(g, finished()), original: false, bbox });
+        } while (step < plan.steps && now() - t0 < 120);
+        progress(step / plan.steps, 'Working');
+        if (step < plan.steps && now() - lastFrame > 600) {
+          const t1 = now();
+          const v = view(finished());
+          const empty = v.indices.length === 0; // read before posting: the buffers are handed over
+          frame({ view: v, at: step / plan.steps });
+          if (empty) { gone = true; break; }
+          lastFrame = now() + Math.min(1500, now() - t1);
+        }
+        await tick();
+      }
+      const at = step / plan.steps;
+      const result = finished();
+      const v = view(result.slice());
+      if (!v.indices.length || gone) throw new Error('Nothing is left of the part. Use less wear, or a coarser feature will not survive.');
+      if (timeline[timeline.length - 1].at !== at) timeline.push({ at, snap: packField(g, result), original: false, bbox });
+      bbox = unionBox(S.bbox0, v.stats.bbox);
+      for (const e of timeline) if (!e.original) e.bbox = bbox;
+      remember(mode, before);
+      S.cur = result;
+      S.exact = false;
+      S.original = false;
+      S.bbox = bbox;
+      S.timeline = timeline;
+      const warnings = [];
+      if (v.stats.pieces > S.stats0.pieces) warnings.push(`The part now falls into ${v.stats.pieces} separate pieces.`);
+      return withState(v, {
+        stopped: step < plan.steps,
+        timeline: timeline.map(e => ({ at: e.at, amount: amount * e.at, radius: radius * Math.sqrt(e.at), depth: depth * e.at })),
+        warnings,
+      });
+    },
+
+    async seek({ index }) {
+      needPart();
+      const e = S.timeline[index];
+      if (!e) throw new Error('That moment is no longer stored.');
+      restore(e);
+      return withState(currentView());
+    },
+
+    async fillet({ rIn, rOut, keepBase, keepThin }, progress) {
+      needPart();
+      if (!(rIn > 0) && !(rOut > 0)) throw new Error('Set a radius above zero.');
+      progress(0.05, 'Rolling the ball');
+      await tick();
+      if (rIn > 0) ensureRoom(rIn + 6 * S.g.h);
+      const before = record();
+      const g = S.g, zb = baseZ();
+      let phi = fullField();
+      if (keepBase) phi = redistance(g, mirrorBase(g, phi, zb), 0);
+      progress(0.25, 'Rolling the ball');
+      const thin = keepThin !== false;
+      let out = filletField(g, phi, rIn, rOut, p => progress(0.25 + 0.55 * p, 'Rolling the ball'), thin);
+      if (out === phi) out = phi.slice();
+      const zw = zoneWeights();
+      if (zw) {
+        // inside protected areas the old surface stays, in between the two blend smoothly
+        progress(0.8, 'Blending at the protected areas');
+        for (let v = 0; v < g.n; v++) out[v] = phi[v] + zw[v] / 255 * (out[v] - phi[v]);
+        out = redistance(g, out, 0);
+      }
+      if (keepBase) cutBase(g, out, zb);
+      progress(0.85, 'Meshing');
+      const v = view(out.slice());
+      if (!v.indices.length) throw new Error(`A ${rOut} mm radius removes the whole part. Use a smaller radius.`);
+      remember('fillet', before);
+      S.cur = out;
+      S.exact = false;
+      S.original = false;
+      S.bbox = unionBox(S.bbox0, v.stats.bbox);
+      S.timeline = [];
+      const warnings = [];
+      const h = g.h;
+      if (rOut > 0 && !thin && v.stats.removed > 1.5 * rOut + 2 * h) warnings.push(`Walls and pins thinner than ${Number((2 * rOut).toPrecision(3))} mm (twice the radius) were cut back by up to ${v.stats.removed.toFixed(1)} mm. A rolling ball cannot fit inside them.`);
+      if (rIn > 0 && v.stats.buried > 1.5 * rIn + 2 * h) warnings.push(`Gaps narrower than ${Number((2 * rIn).toPrecision(3))} mm (twice the radius) were filled up to ${v.stats.buried.toFixed(1)} mm deep. A rolling ball cannot get into them.`);
+      const small = Math.min(rIn > 0 ? rIn : 1e9, rOut > 0 ? rOut : 1e9);
+      if (small < 2 * h) warnings.push(`The radius is close to the voxel size (${h.toFixed(2)} mm). Choose a finer quality for a clean fillet.`);
+      if (v.stats.pieces > S.stats0.pieces) warnings.push(`The part now falls into ${v.stats.pieces} separate pieces.`);
+      return withState(v, { warnings });
+    },
+
+    // Replace the list of protect zones. Zones from a second model keep their mesh under the same id.
+    async zones({ zones }) {
+      needPart();
+      S.zones = (zones || []).filter(z => z && z.type);
+      const ids = new Set(S.zones.map(z => z.id));
+      for (const id of [...S.zoneMeshes.keys()]) if (!ids.has(id)) S.zoneMeshes.delete(id);
+      return { count: S.zones.length };
+    },
+
+    // A second model that marks an area, read like the part itself and repaired the same way.
+    async zoneMesh({ id, buffer, name, unit }, progress) {
+      needPart();
+      progress(0.1, 'Reading the second model');
+      let tris = parseModel(buffer, name);
+      if (unit && unit !== 1) tris = tris.map(v => v * unit);
+      const rep = repairMesh(tris, 0.3 * S.g.h);
+      const soup = rep.report.holes || rep.report.flipped || rep.report.duplicates || rep.report.nonManifoldEdges ? rep.tris : tris;
+      const bb = bboxOf(soup), b0 = S.bbox0;
+      const touches = bb.min.every((v, a) => v <= b0.max[a] + 50) && bb.max.every((v, a) => v >= b0.min[a] - 50);
+      S.zoneMeshes.set(id, soup);
+      return { bbox: bb, triangles: soup.length / 9, repaired: soup !== tris, near: touches };
+    },
+
+    // Colour the part by how much a process is held back (1 = fully protected).
+    async zonePreview() {
+      needPart();
+      const g = S.g, w = zoneWeights();
+      const v = currentView();
+      if (!w) { v.protect = new Float32Array(v.positions.length / 3); return withState(v, { protectedShare: 0 }); }
+      const p = v.positions, protect = new Float32Array(p.length / 3);
+      let held = 0;
+      for (let i = 0; i < protect.length; i++) {
+        const x = 1 - sampleWeight(g, w, p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+        protect[i] = x;
+        if (x > 0.5) held++;
+      }
+      v.protect = protect;
+      return withState(v, { protectedShare: protect.length ? held / protect.length : 0 });
+    },
+
+    async undo() {
+      needPart();
+      const rec = S.history.pop();
+      if (rec) restore(rec);
+      S.timeline = [];
+      return withState(currentView());
+    },
+
+    async reset() {
+      needPart();
+      restore(S.hasRepair ? { original: false, base: true, bbox: S.bbox0 } : { original: true, bbox: S.bbox0 });
+      S.history = [];
+      S.timeline = [];
+      return withState(currentView());
+    },
+
+    async export({ simplify, zip, smooth, subdivide }, progress) {
+      needPart();
+      progress(0.1, 'Meshing');
+      let mesh, watertight = null;
+      const notes = [];
+      smooth = Math.max(0, smooth | 0);
+      subdivide = Math.max(0, Math.min(3, subdivide | 0));
+      const rebuilt = !S.original || smooth > 0 || subdivide > 0;
+      if (!rebuilt) {
+        const n = S.tris.length / 3, indices = new Uint32Array(n);
+        for (let i = 0; i < n; i++) indices[i] = i;
+        mesh = { positions: S.tris, indices };
+      } else {
+        const g = S.g;
+        const field = S.original ? S.phi0 : fullField();
+        mesh = cleanPieces(polygonise(g, field.slice()), Math.pow(2.5 * g.h, 3)).mesh;
+        const zw = zoneWeights();
+        const hold = zw ? (x, y, z) => sampleWeight(g, zw, x, y, z) : null;
+        if (subdivide > 0) {
+          let levels = subdivide;
+          while (levels > 0 && mesh.indices.length / 3 * Math.pow(4, levels) > MAX_OUTPUT_TRIANGLES) levels--;
+          if (levels < subdivide) notes.push(`The mesh would get too large, so it was subdivided ${levels} time${levels === 1 ? '' : 's'} instead of ${subdivide}.`);
+          for (let l = 0; l < levels; l++) {
+            progress(0.2 + 0.2 * l / Math.max(1, levels), 'Subdividing');
+            mesh = projectToSurface(subdivideMesh(mesh), g, field, 2);
+            await tick();
+          }
+        }
+        if (smooth > 0) {
+          progress(0.5, 'Smoothing the surface');
+          await tick();
+          mesh = taubinSmooth(mesh, smooth, hold);
+        }
+        if (simplify && subdivide === 0) {
+          progress(0.65, 'Simplifying the mesh');
+          mesh = decimate(mesh, 0.15 * g.h);
+        } else if (simplify) notes.push('Simplify was skipped because the mesh was subdivided.');
+        watertight = isWatertight(mesh);
+      }
+      progress(0.8, 'Writing STL');
+      const stl = writeSTL(mesh);
+      const base = (S.name || 'part').replace(/\.(stl|obj)$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'part';
+      const stlName = base + (rebuilt ? ' processed' : '') + '.stl';
+      const bytes = zip ? await zipSingle(stlName, stl) : stl;
+      return { bytes, filename: zip ? stlName.replace(/stl$/, 'zip') : stlName, inner: stlName, triangles: mesh.indices.length / 3, watertight, notes };
+    },
+  };
+
+  // Arrays to hand over without copying when running in a worker.
+  function buffers(data) {
+    const out = [];
+    const v = data && data.view;
+    if (v) for (const k of ['positions', 'normals', 'indices', 'dev', 'protect']) if (v[k]) out.push(v[k].buffer);
+    if (data && data.bytes) out.push(data.bytes.buffer);
+    return out;
+  }
+
+  async function handle(msg) {
+    const { id, cmd, args } = msg;
+    if (cmd === 'stop') { S.stop = true; return; }
+    if (S.busy) { post({ id, type: 'error', message: 'Still working on the previous step.' }); return; }
+    S.busy = true;
+    try {
+      const progress = (p, text) => post({ id, type: 'progress', p, text });
+      const frame = data => post({ id, type: 'frame', data }, buffers(data));
+      if (!commands[cmd]) throw new Error('Unknown command ' + cmd);
+      const data = await commands[cmd](args || {}, progress, frame);
+      S.busy = false;
+      post({ id, type: 'done', data }, buffers(data));
+    } catch (e) {
+      S.busy = false;
+      const memory = e instanceof RangeError;
+      post({ id, type: 'error', message: memory ? 'Out of memory. Reload the model with a coarser quality.' : (e && e.message) || String(e) });
+    }
+  }
+
+  return { handle, state: S };
+}
+
+// ---------- mesh repair: weld, clean, orient, close holes ----------
+// Input and output are triangle soups (9 numbers per triangle).
+// tol: vertices closer than this are merged (mm).
+function repairMesh(soup, tol, opts) {
+  opts = opts || {};
+  const nt0 = soup.length / 9;
+  const bb = bboxOf(soup);
+  const diag = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) || 1;
+  tol = Math.max(tol || 0, diag / 150000);
+  const cell = 2 * tol, tol2 = tol * tol;
+  const report = { triangles: nt0, merged: 0, degenerate: 0, duplicates: 0, nonManifoldEdges: 0, flipped: 0, holes: 0, holeEdges: 0, pieces: 0, openEdgesLeft: 0 };
+
+  // 1. weld vertices
+  const nv0 = nt0 * 3;
+  let px = new Float64Array(nv0), py = new Float64Array(nv0), pz = new Float64Array(nv0);
+  let nv = 0;
+  const idx = new Int32Array(nv0), chain = new Int32Array(nv0).fill(-1), heads = new Map();
+  const key = (i, j, k) => (i * 131072 + j) * 131072 + k;
+  for (let v = 0; v < nv0; v++) {
+    const x = soup[3 * v], y = soup[3 * v + 1], z = soup[3 * v + 2];
+    const fx = (x - bb.min[0]) / cell, fy = (y - bb.min[1]) / cell, fz = (z - bb.min[2]) / cell;
+    const i0 = Math.floor(fx) + 1, j0 = Math.floor(fy) + 1, k0 = Math.floor(fz) + 1;
+    const di = fx - Math.floor(fx) < 0.5 ? -1 : 1, dj = fy - Math.floor(fy) < 0.5 ? -1 : 1, dk = fz - Math.floor(fz) < 0.5 ? -1 : 1;
+    let found = -1;
+    for (let c = 0; c < 8 && found < 0; c++) {
+      const h = heads.get(key(i0 + (c & 1 ? di : 0), j0 + (c & 2 ? dj : 0), k0 + (c & 4 ? dk : 0)));
+      for (let u = h === undefined ? -1 : h; u >= 0; u = chain[u]) {
+        const ex = px[u] - x, ey = py[u] - y, ez = pz[u] - z;
+        if (ex * ex + ey * ey + ez * ez <= tol2) { found = u; break; }
+      }
+    }
+    if (found < 0) {
+      found = nv++;
+      px[found] = x; py[found] = y; pz[found] = z;
+      const own = key(i0, j0, k0), h = heads.get(own);
+      chain[found] = h === undefined ? -1 : h;
+      heads.set(own, found);
+    } else report.merged++;
+    idx[v] = found;
+  }
+  heads.clear();
+
+  // 2. drop degenerate triangles and exact duplicates
+  const area2min = Math.pow(1e-6 * diag, 4);
+  const seen = new Map();
+  let nt = 0;
+  const T = new Int32Array(nt0 * 3);
+  for (let t = 0; t < nt0; t++) {
+    const a = idx[3 * t], b = idx[3 * t + 1], c = idx[3 * t + 2];
+    if (a === b || b === c || a === c) { report.degenerate++; continue; }
+    const ux = px[b] - px[a], uy = py[b] - py[a], uz = pz[b] - pz[a], vx = px[c] - px[a], vy = py[c] - py[a], vz = pz[c] - pz[a];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    if (cx * cx + cy * cy + cz * cz < area2min) { report.degenerate++; continue; }
+    const lo = Math.min(a, b, c), hi = Math.max(a, b, c), mid = a + b + c - lo - hi;
+    const even = (a === lo && b === mid) || (b === lo && c === mid) || (c === lo && a === mid);
+    const k = lo * nv + mid, tag = hi * 2 + (even ? 0 : 1);
+    const list = seen.get(k);
+    if (list === undefined) seen.set(k, [tag]);
+    else if (list.includes(tag)) { report.duplicates++; continue; } else list.push(tag);
+    T[3 * nt] = a; T[3 * nt + 1] = b; T[3 * nt + 2] = c;
+    nt++;
+  }
+  seen.clear();
+
+  // 3. edges
+  const slots = nt * 3;
+  const edgeIds = new Map(), slotEdge = new Int32Array(slots);
+  const eCount = [], eA = [], eB = [];
+  for (let s = 0; s < slots; s++) {
+    const t = (s / 3) | 0, e = s - 3 * t;
+    const a = T[3 * t + e], b = T[3 * t + (e + 1) % 3];
+    const k = a < b ? a * nv + b : b * nv + a;
+    let id = edgeIds.get(k);
+    if (id === undefined) { id = eCount.length; edgeIds.set(k, id); eCount.push(0); eA.push(-1); eB.push(-1); }
+    slotEdge[s] = id;
+    if (eCount[id] === 0) eA[id] = s; else if (eCount[id] === 1) eB[id] = s;
+    eCount[id]++;
+  }
+  edgeIds.clear();
+  for (let id = 0; id < eCount.length; id++) if (eCount[id] > 2) report.nonManifoldEdges++;
+
+  // 4. consistent orientation per connected piece
+  const flip = new Uint8Array(nt), comp = new Int32Array(nt).fill(-1);
+  const dirOf = (s, out) => { // current directed edge of a slot
+    const t = (s / 3) | 0, e = s - 3 * t;
+    const a = T[3 * t + e], b = T[3 * t + (e + 1) % 3];
+    if (flip[t]) { out[0] = b; out[1] = a; } else { out[0] = a; out[1] = b; }
+  };
+  const queue = new Int32Array(nt), d0 = [0, 0], d1 = [0, 0];
+  let pieces = 0;
+  for (let seed = 0; seed < nt; seed++) {
+    if (comp[seed] >= 0) continue;
+    let qh = 0, qt = 0;
+    queue[qt++] = seed; comp[seed] = pieces;
+    while (qh < qt) {
+      const t = queue[qh++];
+      for (let e = 0; e < 3; e++) {
+        const id = slotEdge[3 * t + e];
+        if (eCount[id] !== 2) continue;
+        const other = eA[id] === 3 * t + e ? eB[id] : eA[id], u = (other / 3) | 0;
+        if (comp[u] >= 0) continue;
+        dirOf(3 * t + e, d0); dirOf(other, d1);
+        if (d0[0] === d1[0] && d0[1] === d1[1]) flip[u] = 1;
+        comp[u] = pieces;
+        queue[qt++] = u;
+      }
+    }
+    pieces++;
+  }
+  report.pieces = pieces;
+  // box and volume of every piece with the orientation just found; volume is measured from the
+  // piece's own centre so that a piece with a missing face still gets the right sign
+  const flips = new Int32Array(pieces), count = new Int32Array(pieces);
+  const lo = new Float64Array(pieces * 3).fill(Infinity), hi = new Float64Array(pieces * 3).fill(-Infinity);
+  for (let t = 0; t < nt; t++) {
+    const c = comp[t];
+    flips[c] += flip[t]; count[c]++;
+    for (let k = 0; k < 3; k++) {
+      const v = T[3 * t + k];
+      for (let a = 0; a < 3; a++) {
+        const q = a === 0 ? px[v] : a === 1 ? py[v] : pz[v];
+        if (q < lo[3 * c + a]) lo[3 * c + a] = q;
+        if (q > hi[3 * c + a]) hi[3 * c + a] = q;
+      }
+    }
+  }
+  const vol = new Float64Array(pieces);
+  for (let t = 0; t < nt; t++) {
+    const c = comp[t], cx = (lo[3 * c] + hi[3 * c]) / 2, cy = (lo[3 * c + 1] + hi[3 * c + 1]) / 2, cz = (lo[3 * c + 2] + hi[3 * c + 2]) / 2;
+    const a = T[3 * t], b = flip[t] ? T[3 * t + 2] : T[3 * t + 1], d = flip[t] ? T[3 * t + 1] : T[3 * t + 2];
+    const ax = px[a] - cx, ay = py[a] - cy, az = pz[a] - cz, bx = px[b] - cx, by = py[b] - cy, bz = pz[b] - cz, dx = px[d] - cx, dy = py[d] - cy, dz = pz[d] - cz;
+    vol[c] += (ax * (by * dz - bz * dy) + ay * (bz * dx - bx * dz) + az * (bx * dy - by * dx)) / 6;
+  }
+  const flipPiece = new Uint8Array(pieces);
+  for (let c = 0; c < pieces; c++) {
+    let nested = false;
+    for (let o = 0; o < pieces && !nested; o++) {
+      if (o === c || Math.abs(vol[o]) <= Math.abs(vol[c])) continue;
+      nested = [0, 1, 2].every(k => lo[3 * c + k] > lo[3 * o + k] && hi[3 * c + k] < hi[3 * o + k]);
+    }
+    const boxVol = (hi[3 * c] - lo[3 * c]) * (hi[3 * c + 1] - lo[3 * c + 1]) * (hi[3 * c + 2] - lo[3 * c + 2]);
+    const solidLike = boxVol > 0 && Math.abs(vol[c]) / boxVol > 0.12;
+    const byOriginal = flips[c] * 2 > count[c] ? 1 : 0;
+    // a nested piece may be a cavity, and a small scrap has no reliable volume: both keep the orientation most of their faces had
+    flipPiece[c] = nested || !solidLike ? byOriginal : (vol[c] < 0 ? 1 : 0);
+  }
+  for (let t = 0; t < nt; t++) {
+    if (flipPiece[comp[t]]) flip[t] ^= 1;
+    report.flipped += flip[t];
+  }
+
+  // 5. close holes: follow open edges into loops and cap each loop with a fan
+  const extra = [];
+  const out = new Map(); // start vertex -> open edges leaving it
+  for (let sl = 0; sl < slots; sl++) {
+    if (eCount[slotEdge[sl]] !== 1) continue;
+    const t = (sl / 3) | 0, e = sl - 3 * t;
+    let a = T[3 * t + e], b = T[3 * t + (e + 1) % 3];
+    if (flip[t]) { const x = a; a = b; b = x; }
+    report.holeEdges++;
+    if (!out.has(a)) out.set(a, []);
+    out.get(a).push([a, b, 1, false]);
+  }
+  const addVertex = (x, y, z) => {
+    if (nv === px.length) {
+      const grow = a => { const b = new Float64Array(a.length * 2); b.set(a); return b; };
+      px = grow(px); py = grow(py); pz = grow(pz);
+    }
+    px[nv] = x; py[nv] = y; pz[nv] = z;
+    return nv++;
+  };
+  if (opts.cap !== false) {
+    for (const list of out.values()) for (const first of list) {
+      if (first[3]) continue;
+      const loop = [];
+      let e = first;
+      while (e && !e[3]) {
+        e[3] = true;
+        loop.push(e[0]);
+        const next = out.get(e[1]);
+        e = next ? next.find(x => !x[3]) : null;
+      }
+      if (loop.length < 3) continue;
+      report.holes++;
+      if (loop.length === 3) { extra.push(loop[0], loop[2], loop[1]); continue; }
+      let cx = 0, cy = 0, cz = 0;
+      for (const v of loop) { cx += px[v]; cy += py[v]; cz += pz[v]; }
+      const c = addVertex(cx / loop.length, cy / loop.length, cz / loop.length);
+      for (let i = 0; i < loop.length; i++) extra.push(c, loop[(i + 1) % loop.length], loop[i]);
+    }
+  }
+  report.openEdgesLeft = opts.cap === false ? report.holeEdges : 0;
+
+  const total = nt + extra.length / 3;
+  const tris = new Float32Array(total * 9);
+  const put = (o, v) => { tris[o] = px[v]; tris[o + 1] = py[v]; tris[o + 2] = pz[v]; };
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) put(9 * t + 3 * k, T[3 * t + (flip[t] && k > 0 ? 3 - k : k)]);
+  for (let i = 0; i < extra.length; i++) put(9 * nt + 3 * i, extra[i]);
+  report.triangles = total;
+  return { tris, report };
+}
+
+// ---------- influence zones and blasting exposure ----------
+// A zone is a region of space with a signed distance (negative inside). It becomes a weight from 0 to 1:
+// 0 within `hold` mm of the zone, then a smooth rise over `blend` mm to 1. `strength` is the share of
+// the process that still acts inside the zone. `invert` makes the zone the only place that is processed.
+// Several zones multiply their protection: the smallest weight wins.
+
+function smooth01(t) {
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return t * t * (3 - 2 * t);
+}
+
+// Signed distance of one analytic zone at a point. bb is the box of the loaded part.
+function zoneShape(z, bb) {
+  const c = z.c || [0, 0, 0];
+  switch (z.type) {
+    case 'plane': {
+      // region: everything on the `side` of the part box that lies within `offset` mm of its face
+      const a = z.axis | 0;
+      const edge = z.side < 0 ? bb.min[a] + z.offset : bb.max[a] - z.offset;
+      return p => (z.side < 0 ? p[a] - edge : edge - p[a]);
+    }
+    case 'sphere':
+      return p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - z.radius;
+    case 'box': {
+      const hx = z.size[0] / 2, hy = z.size[1] / 2, hz = z.size[2] / 2;
+      return p => {
+        const qx = Math.abs(p[0] - c[0]) - hx, qy = Math.abs(p[1] - c[1]) - hy, qz = Math.abs(p[2] - c[2]) - hz;
+        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+      };
+    }
+    case 'cylinder': {
+      const a = z.axis | 0, u = (a + 1) % 3, w = (a + 2) % 3, half = z.length / 2;
+      return p => {
+        const dr = Math.hypot(p[u] - c[u], p[w] - c[w]) - z.radius, da = Math.abs(p[a] - c[a]) - half;
+        return Math.hypot(Math.max(dr, 0), Math.max(da, 0)) + Math.min(Math.max(dr, da), 0);
+      };
+    }
+    default:
+      throw new Error('Unknown zone type ' + z.type);
+  }
+}
+
+// Weight for every grid point, 255 = the process acts fully. null when there is no zone.
+// stlField(zone) gives the signed distance of a zone made from a second model on grid g.
+function influenceMap(g, zones, bb, stlField) {
+  const active = zones.filter(z => z && z.on !== false);
+  if (!active.length) return null;
+  const w = new Uint8Array(g.n).fill(255);
+  const p = [0, 0, 0];
+  for (const z of active) {
+    const hold = Math.max(0, +z.hold || 0), blend = Math.max(0, +z.blend || 0);
+    const keep = Math.max(0, Math.min(1, +z.strength || 0));
+    const sign = z.invert ? -1 : 1;
+    const field = z.type === 'stl' ? stlField(z) : null;
+    const dist = field ? null : zoneShape(z, bb);
+    const { nx, ny, nz, h } = g;
+    for (let k = 0, v = 0; k < nz; k++) {
+      p[2] = g.oz + k * h;
+      for (let j = 0; j < ny; j++) {
+        p[1] = g.oy + j * h;
+        for (let i = 0; i < nx; i++, v++) {
+          p[0] = g.ox + i * h;
+          const d = sign * (field ? field[v] : dist(p));
+          const s = blend > 0 ? smooth01((d - hold) / blend) : (d > hold ? 1 : 0);
+          const wt = (255 * (keep + (1 - keep) * s) + 0.5) | 0;
+          if (wt < w[v]) w[v] = wt;
+        }
+      }
+    }
+  }
+  return w;
+}
+
+function mulWeights(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const out = new Uint8Array(a.length);
+  for (let v = 0; v < a.length; v++) out[v] = (a[v] * b[v] + 127) / 255 | 0;
+  return out;
+}
+
+// Weight at a point, linear between grid points.
+function sampleWeight(g, w, x, y, z) {
+  const fx = Math.max(0, Math.min(g.nx - 1.001, (x - g.ox) / g.h));
+  const fy = Math.max(0, Math.min(g.ny - 1.001, (y - g.oy) / g.h));
+  const fz = Math.max(0, Math.min(g.nz - 1.001, (z - g.oz) / g.h));
+  const i = fx | 0, j = fy | 0, k = fz | 0, tx = fx - i, ty = fy - j, tz = fz - k;
+  const nx = g.nx, nxy = g.nx * g.ny, o = i + nx * j + nxy * k;
+  const a = w[o] * (1 - tx) + w[o + 1] * tx, b = w[o + nx] * (1 - tx) + w[o + nx + 1] * tx;
+  const c = w[o + nxy] * (1 - tx) + w[o + nxy + 1] * tx, d = w[o + nxy + nx] * (1 - tx) + w[o + nxy + nx + 1] * tx;
+  return ((a * (1 - ty) + b * ty) * (1 - tz) + (c * (1 - ty) + d * ty) * tz) / 255;
+}
+
+// ---- sand blasting: how much of a jet reaches each surface point ----
+
+const BLAST_SETS = {
+  top: () => [[0, 0, 1]],
+  sides: () => {
+    const e = 25 * Math.PI / 180, out = [];
+    for (let a = 0; a < 4; a++) out.push([Math.cos(e) * Math.cos(a * Math.PI / 2), Math.cos(e) * Math.sin(a * Math.PI / 2), Math.sin(e)]);
+    return out;
+  },
+  all: () => sphereDirections(14),
+};
+
+function sphereDirections(n) {
+  const out = [], golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const z = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - z * z), a = i * golden;
+    out.push([r * Math.cos(a), r * Math.sin(a), z]);
+  }
+  return out;
+}
+
+// Exposure of the surface to jets from the given directions, as bytes (255 = best exposed).
+// Only points close to the surface are filled in. phi must be a distance field of the part.
+function blastWeights(g, phi, kind, margin) {
+  const dirs = (BLAST_SETS[kind] || BLAST_SETS.all)();
+  const { nx, ny, nz, h } = g, nxy = nx * ny;
+  // the best exposure a perfectly placed flat face can get
+  let best = 0;
+  for (const n of dirs.concat(sphereDirections(80))) {
+    let e = 0;
+    for (const s of dirs) e += Math.max(0, n[0] * s[0] + n[1] * s[1] + n[2] * s[2]);
+    if (e > best) best = e;
+  }
+  const w = new Uint8Array(g.n);
+  const near = Math.min(12 * h, 2.8 * h + (margin || 0)), hit = 0.3 * h, far = Math.hypot(nx, ny, nz) * h;
+  for (let k = 1; k < nz - 1; k++) {
+    for (let j = 1; j < ny - 1; j++) {
+      let v = k * nxy + j * nx + 1;
+      for (let i = 1; i < nx - 1; i++, v++) {
+        const d = phi[v];
+        if (d > near || d < -near) continue;
+        let gx = phi[v + 1] - phi[v - 1], gy = phi[v + nx] - phi[v - nx], gz = phi[v + nxy] - phi[v - nxy];
+        const len = Math.hypot(gx, gy, gz);
+        if (len < 1e-9) continue;
+        gx /= len; gy /= len; gz /= len;
+        // start a little off the surface, on the outside
+        const sx = (i - d * gx / h) + 1.2 * gx, sy = (j - d * gy / h) + 1.2 * gy, sz = (k - d * gz / h) + 1.2 * gz;
+        let e = 0;
+        for (const s of dirs) {
+          const cos = gx * s[0] + gy * s[1] + gz * s[2];
+          if (cos <= 0.02) continue;
+          let t = 0.5, seen = true;
+          for (let step = 0; step < 90; step++) {
+            const x = Math.round(sx + s[0] * t), y = Math.round(sy + s[1] * t), z = Math.round(sz + s[2] * t);
+            if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) break;
+            const pd = phi[x + nx * y + nxy * z];
+            if (pd < hit) { seen = false; break; }
+            t += Math.max(0.5, 0.9 * pd / h);
+            if (t * h > far) break;
+          }
+          if (seen) e += cos;
+        }
+        const val = e / best;
+        w[v] = val >= 1 ? 255 : (255 * val + 0.5) | 0;
+      }
+    }
+  }
+  return w;
+}
+
+// ---------- output smoothing and subdivision ----------
+
+// Split every triangle into four. New points sit on the middle of the old edges.
+function subdivideMesh(mesh) {
+  const p = mesh.positions, t = mesh.indices, nv = p.length / 3, nt = t.length / 3;
+  const edge = new Map();
+  const extra = [];
+  const mid = (a, b) => {
+    const key = a < b ? a * nv + b : b * nv + a;
+    let m = edge.get(key);
+    if (m === undefined) {
+      m = nv + extra.length / 3;
+      extra.push((p[3 * a] + p[3 * b]) / 2, (p[3 * a + 1] + p[3 * b + 1]) / 2, (p[3 * a + 2] + p[3 * b + 2]) / 2);
+      edge.set(key, m);
+    }
+    return m;
+  };
+  const out = new Uint32Array(12 * nt);
+  for (let f = 0, o = 0; f < nt; f++) {
+    const a = t[3 * f], b = t[3 * f + 1], c = t[3 * f + 2];
+    const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    out[o++] = a; out[o++] = ab; out[o++] = ca;
+    out[o++] = ab; out[o++] = b; out[o++] = bc;
+    out[o++] = ca; out[o++] = bc; out[o++] = c;
+    out[o++] = ab; out[o++] = bc; out[o++] = ca;
+  }
+  const positions = new Float32Array(p.length + extra.length);
+  positions.set(p);
+  positions.set(extra, p.length);
+  return { positions, indices: out };
+}
+
+// Move points onto the zero level of the field (Newton steps along its gradient).
+function projectToSurface(mesh, g, phi, steps) {
+  const p = mesh.positions, e = 0.5 * g.h, cap = 0.75 * g.h;
+  for (let s = 0; s < steps; s++) {
+    for (let v = 0; v < p.length; v += 3) {
+      const x = p[v], y = p[v + 1], z = p[v + 2];
+      const d = sample(g, phi, x, y, z);
+      const gx = sample(g, phi, x + e, y, z) - sample(g, phi, x - e, y, z);
+      const gy = sample(g, phi, x, y + e, z) - sample(g, phi, x, y - e, z);
+      const gz = sample(g, phi, x, y, z + e) - sample(g, phi, x, y, z - e);
+      const l2 = gx * gx + gy * gy + gz * gz;
+      if (l2 < 1e-12) continue;
+      // the central difference is 2e times the gradient
+      const k = d * 2 * e / l2;
+      let mx = gx * k, my = gy * k, mz = gz * k;
+      const m = Math.hypot(mx, my, mz);
+      if (m > cap) { const q = cap / m; mx *= q; my *= q; mz *= q; }
+      p[v] = x - mx; p[v + 1] = y - my; p[v + 2] = z - mz;
+    }
+  }
+  return mesh;
+}
+
+// Taubin smoothing: alternate shrinking and inflating steps so the volume stays put.
+// weight(x, y, z) in 0..1 holds back the motion, so protected areas stay as they are.
+function taubinSmooth(mesh, iterations, weight) {
+  const p = mesh.positions, t = mesh.indices, nv = p.length / 3;
+  const start = new Int32Array(nv + 1);
+  for (let i = 0; i < t.length; i++) start[t[i] + 1] += 2;
+  for (let v = 0; v < nv; v++) start[v + 1] += start[v];
+  const fill = start.slice(0, nv), nb = new Int32Array(start[nv]);
+  for (let f = 0; f < t.length; f += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = t[f + e], b = t[f + (e + 1) % 3];
+      nb[fill[a]++] = b; nb[fill[b]++] = a;
+    }
+  }
+  const w = new Float32Array(nv).fill(1);
+  if (weight) for (let v = 0; v < nv; v++) w[v] = weight(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
+  const q = new Float32Array(p.length);
+  const factors = [0.5, -0.53];
+  for (let it = 0; it < iterations * 2; it++) {
+    const lam = factors[it & 1];
+    for (let v = 0; v < nv; v++) {
+      const s = start[v], e = start[v + 1], c = 3 * v;
+      if (e === s || w[v] === 0) { q[c] = p[c]; q[c + 1] = p[c + 1]; q[c + 2] = p[c + 2]; continue; }
+      let x = 0, y = 0, z = 0;
+      for (let k = s; k < e; k++) { const u = 3 * nb[k]; x += p[u]; y += p[u + 1]; z += p[u + 2]; }
+      const n = e - s, f = lam * w[v];
+      q[c] = p[c] + f * (x / n - p[c]);
+      q[c + 1] = p[c + 1] + f * (y / n - p[c + 1]);
+      q[c + 2] = p[c + 2] + f * (z / n - p[c + 2]);
+    }
+    p.set(q);
+  }
+  return mesh;
+}
+
+// Largest number of triangles an export may have.
+const MAX_OUTPUT_TRIANGLES = 6e6;
+
+</script>
+<script>
+// ---------- small WebGL2 viewer, Z up ----------
+function createViewer(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
+  if (!gl) return null;
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const program = (vs, fs, uniforms) => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    ['aPos', 'aNrm', 'aVal'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (const n of uniforms) u[n] = gl.getUniformLocation(p, n);
+    return { p, u };
+  };
+
+  const solid = program(`#version 300 es
+    in vec3 aPos; in vec3 aNrm; in float aVal;
+    uniform mat4 uViewProj, uView; uniform vec3 uOffset; uniform float uSize;
+    out vec3 vNrm; out vec3 vPos; out float vVal;
+    void main() {
+      vec3 p = aPos * uSize + uOffset;
+      vNrm = mat3(uView) * aNrm; vPos = p; vVal = aVal;
+      gl_Position = uViewProj * vec4(p, 1.0);
+    }`, `#version 300 es
+    precision highp float;
+    in vec3 vNrm; in vec3 vPos; in float vVal;
+    uniform int uMode, uClipAxis; uniform float uClip, uClipDir, uScale;
+    uniform vec3 uBase, uRemove, uAdd, uProtect, uReach, uCut;
+    out vec4 color;
+    void main() {
+      if (uClipAxis >= 0 && (vPos[uClipAxis] - uClip) * uClipDir > 0.0) discard;
+      if (uClipAxis >= 0 && !gl_FrontFacing) { color = vec4(uCut, 1.0); return; }
+      vec3 n = normalize(vNrm);
+      if (!gl_FrontFacing) n = -n;
+      vec3 albedo = uBase;
+      if (uMode == 1) {
+        float t = clamp(vVal / uScale, -1.0, 1.0);
+        albedo = mix(uBase, t < 0.0 ? uRemove : uAdd, smoothstep(0.02, 0.75, abs(t)));
+      } else if (uMode == 2) {
+        albedo = mix(uReach, uProtect, clamp(vVal, 0.0, 1.0));
+      }
+      vec3 key = normalize(vec3(-0.45, 0.65, 0.6)), fill = normalize(vec3(0.7, 0.1, 0.45));
+      float light = 0.30 + 0.56 * max(dot(n, key), 0.0) + 0.22 * max(dot(n, fill), 0.0) + 0.06 * n.y;
+      float spec = pow(max(dot(n, normalize(key + vec3(0.0, 0.0, 1.0))), 0.0), 36.0) * 0.16;
+      color = vec4(albedo * light + spec, 1.0);
+    }`, ['uViewProj', 'uView', 'uOffset', 'uSize', 'uMode', 'uClipAxis', 'uClip', 'uClipDir', 'uScale', 'uBase', 'uRemove', 'uAdd', 'uProtect', 'uReach', 'uCut']);
+
+  const lines = program(`#version 300 es
+    in vec3 aPos; uniform mat4 uViewProj;
+    void main() { gl_Position = uViewProj * vec4(aPos, 1.0); }`, `#version 300 es
+    precision mediump float; uniform vec4 uColor; out vec4 color;
+    void main() { color = vec4(uColor.rgb * uColor.a, uColor.a); }`, ['uViewProj', 'uColor']);
+
+  function makeObject() {
+    return { vao: gl.createVertexArray(), pos: gl.createBuffer(), nrm: gl.createBuffer(), val: gl.createBuffer(), ind: gl.createBuffer(), count: 0, nv: 0 };
+  }
+  function upload(o, positions, normals, indices, values) {
+    gl.bindVertexArray(o.vao);
+    const attr = (buf, loc, data, size) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    };
+    attr(o.pos, 0, positions, 3);
+    attr(o.nrm, 1, normals, 3);
+    o.nv = positions.length / 3;
+    attr(o.val, 2, values || new Float32Array(o.nv), 1);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ind);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    o.count = indices.length;
+    gl.bindVertexArray(null);
+  }
+
+  const part = makeObject(), ball = makeObject(), grid = makeObject();
+  (function sphere() {
+    const nu = 40, nv = 24, pos = [], ind = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const a = (i / nu) * 2 * Math.PI, b = (j / nv - 0.5) * Math.PI;
+      pos.push(Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b));
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const v = j * (nu + 1) + i;
+      ind.push(v, v + 1, v + nu + 2, v, v + nu + 2, v + nu + 1);
+    }
+    const p = Float32Array.from(pos);
+    upload(ball, p, p, Uint32Array.from(ind));
+  })();
+
+  const cam = { az: -2.15, el: 0.55, dist: 150, target: [0, 0, 0] };
+  const opts = { mode: 0, scale: 1, clipAxis: -1, clip: 0, ballRadius: 0, ballAt: [0, 0, 0] };
+  let colors = {}, pending = false, gridCount = 0;
+  const FOV = 0.6;
+
+  function readColors() {
+    const style = getComputedStyle(document.documentElement);
+    const hex = name => {
+      const s = style.getPropertyValue(name).trim().replace('#', '');
+      return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
+    };
+    for (const k of ['part', 'remove', 'add', 'protect', 'reach', 'cut', 'ball', 'grid']) colors[k] = hex('--c-' + k);
+    redraw();
+  }
+
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  function basis() {
+    const dir = [Math.cos(cam.el) * Math.cos(cam.az), Math.cos(cam.el) * Math.sin(cam.az), Math.sin(cam.el)];
+    const eye = cam.target.map((t, i) => t + dir[i] * cam.dist);
+    const f = norm(sub(cam.target, eye));
+    const r = norm(cross(f, [0, 0, 1]));
+    const u = cross(r, f);
+    return { eye, f, r, u };
+  }
+
+  function matrices(aspect) {
+    const { eye, f, r, u } = basis();
+    const view = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]);
+    const t = 1 / Math.tan(FOV / 2), near = cam.dist / 50, far = cam.dist * 20;
+    const proj = [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
+    const vp = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let row = 0; row < 4; row++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += proj[k * 4 + row] * view[c * 4 + k];
+      vp[c * 4 + row] = s;
+    }
+    return { view, vp };
+  }
+
+  function draw() {
+    pending = false;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(canvas.clientWidth * ratio)), h = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    const { view, vp } = matrices(w / h);
+
+    gl.useProgram(solid.p);
+    const u = solid.u;
+    gl.uniformMatrix4fv(u.uViewProj, false, vp);
+    gl.uniformMatrix4fv(u.uView, false, view);
+    gl.uniform3fv(u.uRemove, colors.remove);
+    gl.uniform3fv(u.uAdd, colors.add);
+    gl.uniform3fv(u.uProtect, colors.protect);
+    gl.uniform3fv(u.uReach, colors.reach);
+    gl.uniform3fv(u.uCut, colors.cut);
+    if (part.count) {
+      gl.uniform3fv(u.uBase, colors.part);
+      gl.uniform3f(u.uOffset, 0, 0, 0);
+      gl.uniform1f(u.uSize, 1);
+      gl.uniform1i(u.uMode, opts.mode);
+      gl.uniform1f(u.uScale, opts.scale);
+      gl.uniform1i(u.uClipAxis, opts.clipAxis);
+      gl.uniform1f(u.uClip, opts.clip);
+      gl.uniform1f(u.uClipDir, opts.clipAxis >= 0 && basis().eye[opts.clipAxis] < opts.clip ? -1 : 1);
+      gl.bindVertexArray(part.vao);
+      gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, 0);
+    }
+    if (opts.ballRadius > 0) {
+      gl.uniform3fv(u.uBase, colors.ball);
+      gl.uniform3fv(u.uOffset, opts.ballAt);
+      gl.uniform1f(u.uSize, opts.ballRadius);
+      gl.uniform1i(u.uMode, 0);
+      gl.uniform1i(u.uClipAxis, -1);
+      gl.bindVertexArray(ball.vao);
+      gl.drawElements(gl.TRIANGLES, ball.count, gl.UNSIGNED_INT, 0);
+    }
+    if (gridCount) {
+      gl.useProgram(lines.p);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniformMatrix4fv(lines.u.uViewProj, false, vp);
+      gl.uniform4f(lines.u.uColor, colors.grid[0], colors.grid[1], colors.grid[2], 0.45);
+      gl.bindVertexArray(grid.vao);
+      gl.drawArrays(gl.LINES, 0, gridCount);
+      gl.disable(gl.BLEND);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  function redraw() {
+    if (!pending) { pending = true; requestAnimationFrame(draw); }
+  }
+
+  // build plate grid under the part, spacing in whole millimetres
+  function setPlate(bb) {
+    const span = Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]);
+    const step = [1, 2, 5, 10, 20, 50, 100, 200].find(s => s >= span / 8) || 500;
+    const x0 = Math.floor(bb.min[0] / step - 1) * step, x1 = Math.ceil(bb.max[0] / step + 1) * step;
+    const y0 = Math.floor(bb.min[1] / step - 1) * step, y1 = Math.ceil(bb.max[1] / step + 1) * step;
+    const z = bb.min[2] - span * 0.001, p = [];
+    for (let x = x0; x <= x1 + step / 2; x += step) p.push(x, y0, z, x, y1, z);
+    for (let y = y0; y <= y1 + step / 2; y += step) p.push(x0, y, z, x1, y, z);
+    gl.bindVertexArray(grid.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, grid.pos);
+    gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from(p), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    gridCount = p.length / 3;
+    redraw();
+    return step;
+  }
+
+  function fit(bb) {
+    cam.target = [0, 1, 2].map(i => (bb.min[i] + bb.max[i]) / 2);
+    const radius = Math.hypot(...[0, 1, 2].map(i => bb.max[i] - bb.min[i])) / 2;
+    const aspect = Math.max(0.3, canvas.clientWidth / Math.max(1, canvas.clientHeight));
+    cam.dist = radius / Math.sin(FOV / 2) * (aspect < 1 ? 1 / aspect : 1) * 1.02;
+    redraw();
+  }
+
+  // mouse, touch and keyboard
+  const pointers = new Map();
+  const zoom = k => { cam.dist = Math.max(1e-2, cam.dist * k); redraw(); };
+  const pan = (dx, dy) => {
+    const { r, u } = basis();
+    const k = 2 * cam.dist * Math.tan(FOV / 2) / Math.max(1, canvas.clientHeight);
+    cam.target = cam.target.map((t, i) => t - r[i] * dx * k + u[i] * dy * k);
+    redraw();
+  };
+  const orbit = (dx, dy) => {
+    cam.az -= dx * 0.008;
+    cam.el = Math.max(-1.55, Math.min(1.55, cam.el + dy * 0.008));
+    redraw();
+  };
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey });
+  });
+  canvas.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (pointers.size === 1) (p.pan ? pan : orbit)(dx, dy);
+    else {
+      const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)[1];
+      const before = Math.hypot(p.x - other.x, p.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if (after > 0 && before > 0) zoom(before / after);
+      pan(dx / 2, dy / 2);
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+  });
+  const release = e => pointers.delete(e.pointerId);
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.03 : 0.0012))); }, { passive: false });
+  canvas.addEventListener('keydown', e => {
+    const moves = { ArrowLeft: () => orbit(-14, 0), ArrowRight: () => orbit(14, 0), ArrowUp: () => orbit(0, -14), ArrowDown: () => orbit(0, 14), '+': () => zoom(0.9), '=': () => zoom(0.9), '-': () => zoom(1.1) };
+    if (moves[e.key]) { e.preventDefault(); moves[e.key](); }
+  });
+
+  new ResizeObserver(redraw).observe(canvas);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+  new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  readColors();
+
+  return {
+    fit, setPlate, redraw,
+    // Ray through a point of the canvas (client coordinates), in model space.
+    getRay(cx, cy) {
+      const r = canvas.getBoundingClientRect();
+      const x = ((cx - r.left) / r.width) * 2 - 1, y = 1 - ((cy - r.top) / r.height) * 2;
+      const { eye, f, r: right, u } = basis();
+      const t = Math.tan(FOV / 2), aspect = r.width / Math.max(1, r.height);
+      return { o: eye, d: norm([0, 1, 2].map(i => f[i] + right[i] * x * t * aspect + u[i] * y * t)) };
+    },
+    setMesh(m, values) { upload(part, m.positions, m.normals, m.indices, values); redraw(); },
+    setColouring(mode, scale) { opts.mode = mode; opts.scale = scale || 1; redraw(); },
+    setClip(axis, value) { opts.clipAxis = axis; opts.clip = value; redraw(); },
+    setBall(radius, at) { opts.ballRadius = radius; if (at) opts.ballAt = at; redraw(); },
+  };
+}
+
+// ---------- page logic ----------
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const IN_ARTIFACT = !!(window.claude && typeof window.claude.use === 'function');
+
+  const state = {
+    loaded: false, busy: false, seeking: false, seekWanted: null,
+    file: null, size: [1, 1, 1], scale: 50, h: 0.3,
+    original: null, base: null, view: null, reach: null, reachOn: false, reachShare: 0, hold: null, holdOn: false, holdShare: 0,
+    showOriginal: false, uploaded: null, undo: 0, timeline: null, sectionOn: false,
+  };
+
+  /* ---------- engine: a worker, or the main thread if workers are blocked ---------- */
+  const GLUE = "\n;const __session = createSession((m, t) => self.postMessage(m, t || []));\n" +
+    "self.onmessage = e => { __session.handle(e.data); };\nself.postMessage('ready');\n";
+  const engine = { send: null };
+  const pending = new Map();
+  let nextId = 1;
+
+  function deliver(m) {
+    const p = pending.get(m.id);
+    if (!p) return;
+    if (m.type === 'progress') { if (p.progress) p.progress(m.p, m.text); return; }
+    if (m.type === 'frame') { if (p.frame) p.frame(m.data); return; }
+    pending.delete(m.id);
+    if (m.type === 'done') p.resolve(m.data); else p.reject(new Error(m.message));
+  }
+
+  function failAll(text) {
+    for (const p of pending.values()) p.reject(new Error(text));
+    pending.clear();
+  }
+
+  async function startEngine() {
+    const src = $('engine-src').textContent;
+    try {
+      const url = URL.createObjectURL(new Blob([src + GLUE], { type: 'text/javascript' }));
+      const w = new Worker(url);
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('timeout')), 5000);
+        w.onmessage = e => { if (e.data === 'ready') { clearTimeout(timer); resolve(); } };
+        w.onerror = () => { clearTimeout(timer); reject(new Error('worker error')); };
+      });
+      w.onmessage = e => deliver(e.data);
+      w.onerror = e => { e.preventDefault(); failAll('The calculation stopped unexpectedly. Reload the model.'); state.busy = false; refresh(); };
+      engine.send = (msg, transfer) => w.postMessage(msg, transfer || []);
+      return;
+    } catch (e) { /* fall through to the main thread */ }
+    const create = new Function(src + '\nreturn createSession;')();
+    const session = create(m => setTimeout(() => deliver(m), 0));
+    engine.send = msg => { session.handle(msg); };
+  }
+
+  function call(cmd, args, hooks, transfer) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, Object.assign({ resolve, reject }, hooks || {}));
+      engine.send({ id, cmd, args }, transfer || []);
+    });
+  }
+
+  /* ---------- helpers ---------- */
+  const tidy = v => Number(v.toPrecision(2));
+  const fmtNum = v => String(Number(v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 3)));
+  const compact = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : String(n);
+
+  function showBanner(text, kind) {
+    const b = $('banner');
+    b.className = 'banner' + (kind === 'warn' || kind === 'bad' ? ' ' + kind : '');
+    $('banner-text').textContent = text;
+    b.hidden = false;
+    clearTimeout(showBanner.timer);
+    if (kind === 'info') showBanner.timer = setTimeout(() => { b.hidden = true; }, 9000);
+  }
+  const hideBanner = () => { $('banner').hidden = true; };
+  $('banner-close').addEventListener('click', hideBanner);
+
+  function setProgress(p, text) {
+    $('progress-fill').style.width = (100 * Math.max(0, Math.min(1, p))).toFixed(1) + '%';
+    $('progress-text').textContent = text + (p > 0.005 && p < 1 ? ' ' + Math.round(100 * p) + ' %' : '');
+  }
+
+  async function runJob(label, fn, cancellable) {
+    if (state.busy || state.seeking) return false;
+    state.busy = true;
+    hideBanner();
+    setProgress(0, label);
+    $('btn-stop').hidden = !cancellable;
+    $('progress').hidden = false;
+    refresh();
+    try { await fn(); return true; }
+    catch (e) { showBanner((e && e.message) || String(e), 'bad'); return false; }
+    finally { state.busy = false; $('progress').hidden = true; refresh(); }
+  }
+
+  /* ---------- viewer ---------- */
+  let viewer = null;
+  try { viewer = createViewer($('view')); } catch (e) { viewer = null; }
+  if (!viewer) showBanner('This browser cannot draw 3D (WebGL 2 is missing). Try a current Chrome, Edge, Firefox or Safari.', 'bad');
+  const view3d = {
+    setMesh: (m, v) => viewer && viewer.setMesh(m, v),
+    setColouring: (m, s) => viewer && viewer.setColouring(m, s),
+  };
+
+  /* ---------- parameters ---------- */
+  const DEFS = {
+    grain:    { label: 'Grain size', hint: 'Diameter of the tumbling grains. Slots and corners narrower than this are barely touched.', max: 0.4, def: 0.05 },
+    amount:   { label: 'Amount', hint: 'How much material comes off open surfaces, like time in the tumbler or bath. Edges lose more as they round.', max: 0.03, def: 0.0035 },
+    soft:     { label: 'Edge softness', hint: 'Edge radius divided by the amount. Higher rounds edges more for the same loss on flat faces.', max: 30, def: 8, fixed: true, unit: '×' },
+    meniscus: { label: 'Fill amount', hint: 'Size of the curve the filler forms in inside corners and grooves.', max: 0.1, def: 0.04 },
+    film:     { label: 'Coating thickness', hint: 'Extra layer on every surface. Leave at 0 to fill only the corners.', max: 0.02, def: 0 },
+    rout:     { label: 'Outside edges', hint: 'Ball rolling inside the part. Rounds outside edges.', max: 0.15, def: 0.025 },
+    rin:      { label: 'Inside corners', hint: 'Ball rolling outside the part. Gaps narrower than twice this are filled.', max: 0.15, def: 0.025 },
+  };
+  // amount and softness that suit each wear process
+  const WEAR_DEFAULTS = { tumble: { amount: 0.0035, soft: 8 }, acid: { amount: 0.005, soft: 5 }, blast: { amount: 0.004, soft: 2 } };
+  const P = {};
+
+  function buildParams() {
+    for (const host of document.querySelectorAll('.param[data-param]')) {
+      const key = host.dataset.param, d = DEFS[key];
+      host.innerHTML = '<label for="n-' + key + '">' + d.label + '</label>' +
+        '<span class="value"><input type="number" id="n-' + key + '" min="0" step="any" inputmode="decimal"> ' + (d.unit || 'mm') + '</span>' +
+        '<input type="range" id="r-' + key + '" min="0" max="1000" step="1" aria-label="' + d.label + '">' +
+        '<small>' + d.hint + '</small>';
+      const num = $('n-' + key), rng = $('r-' + key);
+      P[key] = { host, num, rng, max: 1, v: 0 };
+      rng.addEventListener('input', () => {
+        const q = +rng.value / 1000;
+        P[key].touched = true;
+        setValue(key, P[key].max * q * q, true);
+      });
+      num.addEventListener('input', () => {
+        const v = parseFloat(num.value);
+        if (v >= 0) { P[key].touched = true; P[key].v = v; rng.value = String(Math.round(1000 * Math.sqrt(Math.min(1, v / P[key].max)))); onParam(key); }
+      });
+      num.addEventListener('change', () => setValue(key, Math.max(0, parseFloat(num.value) || 0), false));
+      if (key === 'grain') {
+        for (const el of [num, rng]) {
+          el.addEventListener('focus', () => ballHint(true));
+          el.addEventListener('pointerdown', () => ballHint(true));
+          el.addEventListener('blur', () => ballHint(false));
+          el.addEventListener('pointerup', () => ballHint(false));
+        }
+      }
+    }
+  }
+
+  function setValue(key, v, fromSlider, quiet) {
+    const p = P[key];
+    p.v = v;
+    p.num.value = fmtNum(v);
+    if (!fromSlider) p.rng.value = String(Math.round(1000 * Math.sqrt(Math.min(1, v / p.max))));
+    if (!quiet) onParam(key);
+  }
+  const value = key => P[key].v;
+
+  function setupParams(scale, keep) {
+    for (const key of Object.keys(DEFS)) {
+      const d = DEFS[key], p = P[key];
+      const old = keep ? p.v : null;
+      const k = d.fixed ? 1 : scale;
+      p.max = d.max * k;
+      p.num.max = String(d.fixed ? 2 * d.max : 0.6 * scale);
+      if (!keep) p.touched = false;
+      setValue(key, old !== null ? old : tidy(d.def * k), false, true);
+    }
+    applyWearDefaults();
+  }
+
+  // Each wear process has its own sensible amount and softness until the user picks one.
+  function applyWearDefaults() {
+    const d = WEAR_DEFAULTS[wearMode()];
+    if (!P.amount.touched) setValue('amount', tidy(d.amount * state.scale), false, true);
+    if (!P.soft.touched) setValue('soft', d.soft, false, true);
+  }
+
+  let reachTimer = 0, ballTimer = 0;
+  function onParam(key) {
+    if (key === 'grain') {
+      showBall();
+      if (state.reachOn) { clearTimeout(reachTimer); reachTimer = setTimeout(updateReach, 450); }
+    }
+  }
+
+  function showBall() {
+    if (!viewer || !state.loaded) return;
+    const r = value('grain') / 2;
+    const bb = (state.original || state.view).stats.bbox;
+    viewer.setBall(r, [bb.min[0] - 1.3 * r - 0.04 * state.scale, bb.min[1] + r, bb.min[2] + r]);
+  }
+  function ballHint(on) {
+    clearTimeout(ballTimer);
+    if (on) showBall();
+    else ballTimer = setTimeout(() => viewer && viewer.setBall(0), 1400);
+  }
+
+  /* ---------- rendering the result ---------- */
+  function changeScale(stats) {
+    return Math.max(stats.added || 0, stats.removed || 0, 0.01);
+  }
+
+  function updateReadout(stats) {
+    const o = state.base ? state.base.stats : stats;
+    $('s-size').textContent = stats.size.map(x => x.toFixed(1)).join(' × ') + ' mm';
+    const pct = o.volume > 0 ? 100 * (stats.volume / o.volume - 1) : 0;
+    $('s-volume').textContent = (stats.volume / 1000).toFixed(2) + ' cm³' + (Math.abs(pct) >= 0.05 ? ' (' + (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(1) + ' %)' : '');
+    $('s-tris').textContent = compact(stats.triangles);
+    $('s-voxel').textContent = state.h.toFixed(2) + ' mm';
+  }
+
+  function updateLegend(mode, scale) {
+    const L = $('legend');
+    if (mode === 0) { L.hidden = true; return; }
+    L.hidden = false;
+    const ramp = $('legend-ramp');
+    if (mode === 1) {
+      $('legend-title').textContent = 'Surface moved';
+      $('legend-low').textContent = '−' + fmtNum(scale) + ' mm';
+      $('legend-high').textContent = '+' + fmtNum(scale) + ' mm';
+      ramp.className = 'ramp-change';
+      L.title = 'Red: material removed. Blue: material added. Grey: unchanged.';
+    } else if (mode === 3) {
+      $('legend-title').textContent = 'Held back';
+      $('legend-low').textContent = 'free';
+      $('legend-high').textContent = 'protected ' + Math.round(100 * state.holdShare) + ' %';
+      ramp.className = 'ramp-hold';
+      L.title = 'Orange: the process does not act here. The colour fades with the transition.';
+    } else {
+      $('legend-title').textContent = 'Grain';
+      $('legend-low').textContent = 'reaches';
+      $('legend-high').textContent = 'misses ' + Math.round(100 * state.reachShare) + ' %';
+      ramp.className = 'ramp-reach';
+      L.title = 'Orange: surface the grain cannot touch.';
+    }
+  }
+
+  function render() {
+    if (!state.view) return;
+    let v = state.view, mode = v.original ? 0 : 1, values = v.dev;
+    if (state.showOriginal && state.original) { v = state.original; mode = 0; values = v.dev; }
+    else if (state.holdOn && state.hold) { v = state.hold; mode = 3; values = v.protect; }
+    else if (state.reachOn && state.reach) { v = state.reach; mode = 2; values = v.protect; }
+    if (state.uploaded !== v) { view3d.setMesh(v, values); state.uploaded = v; }
+    const scale = changeScale(v.stats);
+    view3d.setColouring(mode === 3 ? 2 : mode, scale);
+    updateLegend(mode, scale);
+    updateReadout(v.stats);
+    syncClip();
+    refresh();
+  }
+
+  function refresh() {
+    const idle = !state.busy && !state.seeking, loaded = state.loaded;
+    const on = (id, yes) => { $(id).disabled = !yes; };
+    on('btn-open', idle); on('btn-demo', idle); on('quality', idle); on('units', idle);
+    on('btn-save', idle && loaded);
+    for (const id of ['btn-wear', 'btn-fill', 'btn-fillet', 'btn-reach', 'btn-zones']) on(id, idle && loaded);
+    on('repair', idle);
+    on('btn-undo', idle && loaded && state.undo > 0);
+    on('btn-reset', idle && loaded && (state.undo > 0 || (state.view && !state.view.original)));
+    on('t-original', loaded && state.view && !state.view.original);
+    $('rewind-range').disabled = state.busy;
+    $('t-original').setAttribute('aria-pressed', String(state.showOriginal));
+    $('t-change').setAttribute('aria-pressed', String(!state.showOriginal));
+    $('btn-reach').setAttribute('aria-pressed', String(state.reachOn));
+    $('btn-zones').setAttribute('aria-pressed', String(state.holdOn));
+    document.body.setAttribute('aria-busy', String(!idle));
+  }
+
+  function updateRewind() {
+    const t = state.timeline, box = $('rewind');
+    if (!t || t.length < 2) { box.hidden = true; return; }
+    box.hidden = false;
+    const r = $('rewind-range');
+    r.max = String(t.length - 1);
+    r.value = String(t.length - 1);
+    describeRewind(t.length - 1);
+  }
+
+  function describeRewind(i) {
+    const e = state.timeline && state.timeline[i];
+    if (!e) return;
+    const parts = [Math.round(100 * e.at) + ' % of the run'];
+    if (e.amount > 0) parts.push('amount ' + fmtNum(e.amount) + ' mm');
+    if (e.radius > 0) parts.push('edge radius ' + fmtNum(e.radius) + ' mm');
+    $('rewind-out').textContent = parts.join(' · ');
+  }
+
+  function applyResult(data, opts) {
+    opts = opts || {};
+    state.view = data.view;
+    state.undo = data.undo;
+    if (!opts.seek) {
+      state.reachOn = false; state.reach = null; state.holdOn = false; state.hold = null;
+      state.timeline = opts.timeline || null;
+      updateRewind();
+    }
+    state.showOriginal = false;
+    render();
+    if (data.warnings && data.warnings.length) showBanner(data.warnings.join('\n'), 'warn');
+  }
+
+  /* ---------- loading ---------- */
+  function repairNote(r) {
+    if (!r || !r.damaged) return '';
+    const bits = [];
+    const n = (c, one, many) => c + ' ' + (c === 1 ? one : many);
+    if (r.holes) bits.push('closed ' + n(r.holes, 'hole', 'holes'));
+    if (r.flipped) bits.push('turned ' + n(r.flipped, 'flipped face', 'flipped faces') + ' around');
+    if (r.duplicates) bits.push('removed ' + n(r.duplicates, 'doubled face', 'doubled faces'));
+    if (r.nonManifoldEdges) bits.push('found ' + n(r.nonManifoldEdges, 'edge', 'edges') + ' shared by more than two faces');
+    return 'Repaired the mesh: ' + bits.join(', ') + '. The part is now a closed solid. “Show original” shows the file as it was.';
+  }
+
+  async function loadCurrentFile(note) {
+    const f = state.file;
+    const args = f.demo ? { demo: true, unit: 1 } : { buffer: f.buffer.slice(0), name: f.name, unit: +$('units').value };
+    args.resolution = +$('quality').value;
+    args.repair = $('repair').checked;
+    const same = state.loaded && f.name === state.loadedName;
+    await runJob('Reading the model', async () => {
+      const data = await call('load', args, { progress: setProgress }, args.buffer ? [args.buffer] : []);
+      const info = data.info;
+      state.loaded = true;
+      state.loadedName = f.name;
+      state.size = info.size; state.h = info.h;
+      state.scale = Math.max(info.size[0], info.size[1], info.size[2]);
+      state.base = data.view; state.original = data.raw || data.view; state.view = data.view; state.reach = null; state.reachOn = false; state.hold = null; state.holdOn = false;
+      state.showOriginal = false; state.undo = 0; state.timeline = null; state.uploaded = null;
+      $('partname').textContent = f.demo ? 'Demo bracket (example part)' : f.name;
+      $('partname').title = $('partname').textContent;
+      setupParams(state.scale, same && !f.demo);
+      for (const z of zones) if (z.type === 'stl') z.dirty = true;
+      updateRewind();
+      if (viewer) { viewer.setPlate(data.view.stats.bbox); viewer.fit(data.view.stats.bbox); viewer.setClip(-1, 0); }
+      state.sectionOn = false;
+      $('t-section').setAttribute('aria-pressed', 'false'); $('section-tools').hidden = true;
+      render();
+      const msgs = info.warnings.slice();
+      const fixed = repairNote(info.repair);
+      if (fixed) msgs.unshift(fixed);
+      if (note) msgs.unshift(note);
+      if (msgs.length) showBanner(msgs.join('\n'), info.warnings.length ? 'warn' : 'info');
+    });
+  }
+
+  async function openFile(file) {
+    if (state.busy || !file) return;
+    if (!/\.(stl|obj)$/i.test(file.name)) { showBanner('Open an STL or OBJ file.', 'bad'); return; }
+    let buffer;
+    try { buffer = await file.arrayBuffer(); } catch (e) { showBanner('The file could not be read.', 'bad'); return; }
+    state.file = { buffer, name: file.name, demo: false };
+    state.loadedName = null;
+    await loadCurrentFile();
+  }
+
+  $('btn-open').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); });
+  $('btn-demo').addEventListener('click', () => { state.file = { demo: true, name: 'demo' }; state.loadedName = null; loadCurrentFile(); });
+  $('quality').addEventListener('change', () => { if (state.loaded && state.file) loadCurrentFile('Reloaded at ' + $('quality').selectedOptions[0].textContent.toLowerCase() + ' quality. Earlier steps were discarded.'); });
+  $('repair').addEventListener('change', () => { if (state.loaded && state.file) loadCurrentFile('Reloaded with repair ' + ($('repair').checked ? 'on' : 'off') + '. Earlier steps were discarded.'); });
+  $('units').addEventListener('change', () => { if (state.loaded && state.file && !state.file.demo) { state.loadedName = null; loadCurrentFile('Reloaded with the new file units.'); } });
+
+  let depth = 0;
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', e => { if (hasFiles(e)) { depth++; $('drop').hidden = false; e.preventDefault(); } });
+  window.addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('drop').hidden = true; } });
+  window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; $('drop').hidden = true;
+    openFile(e.dataTransfer.files[0]);
+  });
+
+  /* ---------- processes ---------- */
+  const keepBase = () => $('keepbase').checked;
+
+  function previewFrame(f) {
+    state.uploaded = f.view;
+    view3d.setMesh(f.view, f.view.dev);
+    const scale = changeScale(f.view.stats);
+    view3d.setColouring(1, scale);
+    updateLegend(1, scale);
+    updateReadout(f.view.stats);
+  }
+
+  async function startRun(mode, args) {
+    if (!(args.amount > 0)) { showBanner('Set an amount above zero.', 'warn'); return; }
+    const label = { tumble: 'Tumbling', acid: 'Acid bath', blast: 'Sand blasting', fill: 'Pouring filler' }[mode];
+    await runJob(label, async () => {
+      await syncZones();
+      const data = await call('run', Object.assign({ mode, keepBase: keepBase() }, args),
+        { progress: setProgress, frame: previewFrame });
+      applyResult(data, { timeline: data.timeline });
+      if (data.stopped) showBanner('Stopped early. The part is kept as it was at that moment.', 'info');
+    }, true);
+  }
+
+  const wearMode = () => document.querySelector('input[name="wear"]:checked').value;
+  $('btn-wear').addEventListener('click', () => {
+    const mode = wearMode();
+    startRun(mode, { amount: value('amount'), softness: value('soft'), grain: mode === 'tumble' ? value('grain') : 0, blast: $('blast-dir').value });
+  });
+  $('btn-fill').addEventListener('click', () => {
+    const r = value('meniscus');
+    startRun('fill', { amount: r, coating: r > 0 ? value('film') / r : 0 });
+  });
+  $('btn-stop').addEventListener('click', () => engine.send({ id: 0, cmd: 'stop' }));
+
+  const edgesMode = () => document.querySelector('input[name="edges"]:checked').value;
+  $('btn-fillet').addEventListener('click', async () => {
+    const m = edgesMode();
+    const rOut = m === 'in' ? 0 : value('rout'), rIn = m === 'out' ? 0 : value('rin');
+    if (!(rOut > 0) && !(rIn > 0)) { showBanner('Set a radius above zero.', 'warn'); return; }
+    await runJob('Rolling the ball', async () => {
+      await syncZones();
+      const data = await call('fillet', { rIn, rOut, keepBase: keepBase(), keepThin: $('keepthin').checked }, { progress: setProgress });
+      applyResult(data, { timeline: null });
+    });
+  });
+
+  async function updateReach() {
+    const grain = value('grain');
+    if (!(grain > 1.5 * state.h)) {
+      state.reachOn = false; render();
+      showBanner('A grain this small reaches everywhere at the current quality.', 'info');
+      return;
+    }
+    const ok = await runJob('Rolling the grain over the part', async () => {
+      const data = await call('reach', { grain, keepBase: keepBase() }, { progress: setProgress });
+      state.reach = data.view; state.reachShare = data.protectedShare; state.reachOn = true; state.holdOn = false; state.showOriginal = false;
+      state.undo = data.undo;
+    });
+    if (!ok) state.reachOn = false;
+    render();
+  }
+  $('btn-reach').addEventListener('click', () => {
+    if (state.reachOn) { state.reachOn = false; render(); } else updateReach();
+  });
+  $('keepbase').addEventListener('change', () => { if (state.reachOn) updateReach(); });
+
+  async function simpleCommand(cmd, label) {
+    await runJob(label, async () => {
+      const data = await call(cmd, {}, { progress: setProgress });
+      applyResult(data, { timeline: null });
+    });
+  }
+  $('btn-undo').addEventListener('click', () => simpleCommand('undo', 'Undoing'));
+  $('btn-reset').addEventListener('click', () => simpleCommand('reset', 'Restoring the original'));
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$('btn-undo').disabled) {
+      e.preventDefault(); simpleCommand('undo', 'Undoing');
+    }
+  });
+
+  /* rewind a finished run */
+  async function pumpSeek() {
+    if (state.seeking || state.busy) return;
+    state.seeking = true;
+    refresh();
+    try {
+      while (state.seekWanted !== null) {
+        const index = state.seekWanted;
+        state.seekWanted = null;
+        const data = await call('seek', { index });
+        applyResult(data, { seek: true });
+      }
+    } catch (e) { showBanner((e && e.message) || String(e), 'bad'); }
+    state.seeking = false;
+    refresh();
+  }
+  $('rewind-range').addEventListener('input', () => {
+    const i = +$('rewind-range').value;
+    describeRewind(i);
+    state.seekWanted = i;
+    pumpSeek();
+  });
+
+  /* ---------- tabs and modes ---------- */
+  const tabs = Array.from(document.querySelectorAll('.tabs [role="tab"]'));
+  function selectTab(tab, focus) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) tab.focus();
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => selectTab(t));
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { e.preventDefault(); selectTab(tabs[(i + d + tabs.length) % tabs.length], true); }
+    });
+  });
+
+  const WEAR_TEXT = {
+    tumble: 'Grains roll over the part and wear whatever they can touch. Corners and slots narrower than a grain are left alone.',
+    acid: 'Every surface dissolves at the same speed, so the only question is how long. Sharp outside edges round off on the way. Thin walls and pins dissolve from both sides.',
+    blast: 'A jet of fine grit wears only what it can see. Surfaces facing the jet lose the most; shadowed corners and slots stay.',
+  };
+  function syncWearMode() {
+    const mode = wearMode();
+    P.grain.host.hidden = mode !== 'tumble';
+    $('f-blast').hidden = mode !== 'blast';
+    $('btn-reach').hidden = mode !== 'tumble';
+    $('btn-wear').textContent = { tumble: 'Start tumbling', acid: 'Start acid bath', blast: 'Start blasting' }[mode];
+    $('wear-note').textContent = WEAR_TEXT[mode];
+    applyWearDefaults();
+    if (mode !== 'tumble' && state.reachOn) { state.reachOn = false; render(); }
+  }
+  document.querySelectorAll('input[name="wear"]').forEach(r => r.addEventListener('change', syncWearMode));
+
+  function syncEdgesMode() {
+    const m = edgesMode();
+    P.rout.host.hidden = m === 'in';
+    P.rin.host.hidden = m === 'out';
+    $('c-thin').hidden = m === 'in';
+  }
+  document.querySelectorAll('input[name="edges"]').forEach(r => r.addEventListener('change', syncEdgesMode));
+
+  /* ---------- protect zones ---------- */
+  const zones = [];
+  let zoneSeq = 0, picking = null, holdTimer = 0;
+  const AXES = ['X', 'Y', 'Z'];
+  const FACES = [
+    { label: 'Bottom (−Z)', axis: 2, side: -1 }, { label: 'Top (+Z)', axis: 2, side: 1 },
+    { label: 'Left (−X)', axis: 0, side: -1 }, { label: 'Right (+X)', axis: 0, side: 1 },
+    { label: 'Front (−Y)', axis: 1, side: -1 }, { label: 'Back (+Y)', axis: 1, side: 1 },
+  ];
+  const ZONE_NAMES = { plane: 'Face or gradient', box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', stl: 'Second STL file' };
+
+  function el(tag, props, kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'class') e.className = v;
+      else e.setAttribute(k, v);
+    }
+    for (const c of kids || []) e.appendChild(c);
+    return e;
+  }
+
+  function zoneChanged() {
+    if (state.holdOn) { clearTimeout(holdTimer); holdTimer = setTimeout(updateHold, 500); }
+  }
+
+  function numberInput(get, set, opts) {
+    opts = opts || {};
+    const i = el('input', { type: 'number', step: 'any', inputmode: 'decimal' });
+    if (opts.min !== undefined) i.min = String(opts.min);
+    i.value = fmtNum(get());
+    i.addEventListener('input', () => { const v = parseFloat(i.value); if (Number.isFinite(v) && (opts.min === undefined || v >= opts.min)) { set(v); zoneChanged(); if (opts.flash) flashZone(opts.flash()); } });
+    return i;
+  }
+  const field = (label, input, hint) => el('label', { class: 'field' }, [el('span', { text: label }), input].concat(hint ? [el('small', { text: hint })] : []));
+
+  function newZone(type) {
+    const bb = (state.base || state.view).stats.bbox, s = state.scale;
+    const c = [0, 1, 2].map(i => tidy((bb.min[i] + bb.max[i]) / 2));
+    const z = { id: 'z' + (++zoneSeq), type, on: true, hold: 0, blend: tidy(0.03 * s), strength: 0, invert: false };
+    if (type === 'plane') Object.assign(z, { axis: 2, side: -1, offset: 0, hold: tidy(0.017 * s), blend: tidy(0.033 * s) });
+    else if (type === 'box') Object.assign(z, { c, size: [tidy(0.2 * s), tidy(0.2 * s), tidy(0.2 * s)] });
+    else if (type === 'cylinder') Object.assign(z, { axis: 2, c, radius: tidy(0.08 * s), length: tidy(0.3 * s) });
+    else if (type === 'sphere') Object.assign(z, { c, radius: tidy(0.1 * s) });
+    else Object.assign(z, { name: '', buffer: null, dirty: false, status: '' });
+    return z;
+  }
+
+  function renderZones() {
+    const host = $('zone-list');
+    host.replaceChildren();
+    zones.forEach((z, index) => {
+      const head = el('div', { class: 'zone-head' }, [
+        el('input', { type: 'checkbox', 'aria-label': 'Zone active' }),
+        el('b', { text: (index + 1) + '. ' + ZONE_NAMES[z.type] }),
+        el('button', { type: 'button', text: 'Remove', onclick: () => { zones.splice(index, 1); renderZones(); zoneChanged(); } }),
+      ]);
+      head.firstChild.checked = z.on;
+      head.firstChild.addEventListener('change', e => { z.on = e.target.checked; zoneChanged(); });
+      const card = el('div', { class: 'zone' }, [head]);
+      const add = n => card.appendChild(n);
+      if (z.type === 'plane') {
+        const sel = el('select', { 'aria-label': 'Face' }, FACES.map((f, i) => el('option', { value: String(i), text: f.label })));
+        sel.value = String(Math.max(0, FACES.findIndex(f => f.axis === z.axis && f.side === z.side)));
+        sel.addEventListener('change', () => { const f = FACES[+sel.value]; z.axis = f.axis; z.side = f.side; zoneChanged(); });
+        add(field('From the face', sel));
+        add(field('Zone depth (mm)', numberInput(() => z.offset, v => { z.offset = v; }), 'Thickness protected completely, measured from that face of the part. Use 0 for a pure gradient.'));
+      } else if (z.type === 'stl') {
+        add(el('button', { type: 'button', class: 'quiet', text: z.buffer ? 'Choose another file' : 'Choose the file…', onclick: () => { picking = null; $('zone-file').dataset.zone = z.id; $('zone-file').click(); } }));
+        add(el('div', { class: 'stl-name', text: z.buffer ? (z.name + (z.status ? ' · ' + z.status : '')) : 'The closed volume of that model is the protected area. Use the same coordinates as the part.' }));
+      } else {
+        const axis = el('select', { 'aria-label': 'Axis' }, AXES.map((a, i) => el('option', { value: String(i), text: a })));
+        if (z.type === 'cylinder') {
+          axis.value = String(z.axis);
+          axis.addEventListener('change', () => { z.axis = +axis.value; zoneChanged(); });
+          add(field('Axis direction', axis));
+        }
+        const row = (labelPrefix, arr) => el('div', { class: 'row3' }, [0, 1, 2].map(k => el('label', { text: labelPrefix + AXES[k] }, [numberInput(() => arr[k], v => { arr[k] = v; }, { flash: () => z })])));
+        add(el('div', { class: 'field' }, [el('span', { text: 'Centre (mm)' }), el('button', { type: 'button', class: 'quiet' + (picking === z.id ? ' picking' : ''), text: picking === z.id ? 'Click the part…' : 'Pick on part', onclick: () => { picking = picking === z.id ? null : z.id; renderZones(); } })]));
+        add(row('', z.c));
+        if (z.type === 'box') { add(el('div', { class: 'field' }, [el('span', { text: 'Size (mm)' })])); add(row('', z.size)); }
+        else {
+          add(field('Radius (mm)', numberInput(() => z.radius, v => { z.radius = v; }, { min: 0, flash: () => z })));
+          if (z.type === 'cylinder') add(field('Length (mm)', numberInput(() => z.length, v => { z.length = v; }, { min: 0 }), 'Hole through the part? Make the length longer than the part.'));
+        }
+      }
+      add(field('Hold (mm)', numberInput(() => z.hold, v => { z.hold = v; }, { min: 0 }), 'Distance from the zone where nothing changes.'));
+      add(field('Fade (mm)', numberInput(() => z.blend, v => { z.blend = v; }, { min: 0 }), 'Beyond the hold distance the effect rises smoothly to full over this length.'));
+      add(field('Still acts inside (%)', numberInput(() => 100 * z.strength, v => { z.strength = Math.max(0, Math.min(1, v / 100)); }, { min: 0 }), '0 leaves the zone untouched.'));
+      const inv = el('label', { class: 'check' }, [el('input', { type: 'checkbox' }), el('span', { text: 'Reverse: only work inside this zone' })]);
+      inv.firstChild.checked = z.invert;
+      inv.firstChild.addEventListener('change', e => { z.invert = e.target.checked; zoneChanged(); });
+      add(inv);
+      host.appendChild(card);
+    });
+  }
+
+  $('zone-add').addEventListener('change', e => {
+    const type = e.target.value;
+    e.target.value = '';
+    if (!type || !state.loaded) return;
+    const z = newZone(type);
+    zones.push(z);
+    renderZones();
+    if (type === 'stl') { $('zone-file').dataset.zone = z.id; $('zone-file').click(); }
+    else zoneChanged();
+  });
+
+  $('zone-file').addEventListener('change', async e => {
+    const f = e.target.files[0], z = zones.find(q => q.id === e.target.dataset.zone);
+    e.target.value = '';
+    if (!f || !z) return;
+    if (!/\.(stl|obj)$/i.test(f.name)) { showBanner('Open an STL or OBJ file.', 'bad'); return; }
+    try { z.buffer = await f.arrayBuffer(); } catch (err) { showBanner('The file could not be read.', 'bad'); return; }
+    z.name = f.name; z.dirty = true; z.status = 'will be read when used';
+    renderZones();
+    zoneChanged();
+  });
+
+  // The engine gets the zone list before every process. Second models are sent once.
+  async function syncZones() {
+    const list = zones.filter(z => z.type !== 'stl' || z.buffer);
+    for (const z of list) {
+      if (z.type !== 'stl' || !z.dirty) continue;
+      const copy = z.buffer.slice(0);
+      const info = await call('zoneMesh', { id: z.id, buffer: copy, name: z.name, unit: +$('units').value }, { progress: setProgress }, [copy]);
+      z.dirty = false;
+      z.status = info.near ? (info.repaired ? 'repaired, ' : '') + info.triangles.toLocaleString() + ' triangles' : 'does not overlap the part, check the file units';
+      if (!info.near) showBanner('The second model does not overlap the part. Check the file units and that both use the same coordinates.', 'warn');
+    }
+    const plain = list.map(z => ({ id: z.id, type: z.type, on: z.on, axis: z.axis, side: z.side, offset: z.offset, c: z.c, size: z.size, radius: z.radius, length: z.length, hold: z.hold, blend: z.blend, strength: z.strength, invert: z.invert }));
+    await call('zones', { zones: plain });
+    if (zones.some(z => z.type === 'stl')) renderZones();
+  }
+
+  async function updateHold() {
+    if (!zones.some(z => z.on && (z.type !== 'stl' || z.buffer))) {
+      state.holdOn = false; render();
+      showBanner('Add a zone first.', 'info');
+      return;
+    }
+    const ok = await runJob('Marking the protected areas', async () => {
+      await syncZones();
+      const data = await call('zonePreview', {}, { progress: setProgress });
+      state.hold = data.view; state.holdShare = data.protectedShare; state.holdOn = true; state.reachOn = false; state.showOriginal = false;
+      state.undo = data.undo;
+    });
+    if (!ok) state.holdOn = false;
+    render();
+  }
+  $('btn-zones').addEventListener('click', () => {
+    if (state.holdOn) { state.holdOn = false; render(); } else updateHold();
+  });
+
+  // Click on the part to place a zone centre.
+  function rayHit(o, d, mesh) {
+    const p = mesh.positions, t = mesh.indices;
+    let best = Infinity;
+    for (let f = 0; f < t.length; f += 3) {
+      const a = 3 * t[f], b = 3 * t[f + 1], c = 3 * t[f + 2];
+      const e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
+      const e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
+      const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det, sx = o[0] - p[a], sy = o[1] - p[a + 1], sz = o[2] - p[a + 2];
+      const u = (sx * px + sy * py + sz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (tt > 1e-6 && tt < best) best = tt;
+    }
+    return best < Infinity ? [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best] : null;
+  }
+
+  function flashZone(z) {
+    if (!viewer || !z || !z.c) return;
+    const r = z.radius > 0 ? z.radius : 0.02 * state.scale;
+    viewer.setBall(r, z.c.slice());
+    clearTimeout(ballTimer);
+    ballTimer = setTimeout(() => viewer.setBall(0), 1600);
+  }
+
+  let down = null;
+  $('view').addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  $('view').addEventListener('pointerup', e => {
+    const d = down; down = null;
+    if (!picking || !d || !viewer || !state.uploaded) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 600) return;
+    const z = zones.find(q => q.id === picking);
+    const ray = viewer.getRay(e.clientX, e.clientY);
+    const hit = z && rayHit(ray.o, ray.d, state.uploaded);
+    if (!hit) { showBanner('The click missed the part. Click on the surface.', 'info'); return; }
+    z.c = hit.map(v => Number(v.toFixed(3)));
+    picking = null;
+    renderZones();
+    flashZone(z);
+    zoneChanged();
+  });
+
+  /* ---------- view controls ---------- */
+  $('t-change').addEventListener('click', () => { state.showOriginal = false; render(); });
+  $('t-original').addEventListener('click', () => { state.showOriginal = true; state.reachOn = false; state.holdOn = false; render(); });
+  $('t-fit').addEventListener('click', () => { if (viewer && state.view) viewer.fit(state.view.stats.bbox); });
+
+  function syncClip() {
+    if (!viewer) return;
+    if (!state.sectionOn || !state.view) { viewer.setClip(-1, 0); return; }
+    const axis = +$('section-axis').value, bb = state.view.stats.bbox;
+    const t = +$('section-pos').value / 1000;
+    viewer.setClip(axis, bb.min[axis] + (bb.max[axis] - bb.min[axis]) * (0.002 + 0.996 * t));
+  }
+  $('t-section').addEventListener('click', () => {
+    state.sectionOn = !state.sectionOn;
+    $('t-section').setAttribute('aria-pressed', String(state.sectionOn));
+    $('section-tools').hidden = !state.sectionOn;
+    syncClip();
+  });
+  $('section-axis').addEventListener('change', syncClip);
+  $('section-pos').addEventListener('input', syncClip);
+
+  /* ---------- saving ---------- */
+  const downloadsReady = IN_ARTIFACT
+    ? Promise.resolve().then(() => window.claude.use('downloads')).catch(() => null)
+    : Promise.resolve(null);
+  if (IN_ARTIFACT) $('btn-save').textContent = 'Save STL (zip)';
+
+  async function deliverFile(bytes, filename) {
+    const blob = new Blob([bytes], { type: /\.zip$/.test(filename) ? 'application/zip' : 'model/stl' });
+    if (IN_ARTIFACT) {
+      const dl = await Promise.race([downloadsReady, new Promise(r => setTimeout(() => r(null), 5000))]);
+      if (dl) {
+        try { await dl.save({ filename, data: blob }); return true; }
+        catch (e) {
+          if (e && e.code === 'declined') return false;
+          showBanner('The file could not be saved here (' + ((e && e.code) || 'unknown') + '). Open the page in its own browser tab and try again.', 'bad');
+          return false;
+        }
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return true;
+  }
+
+  $('btn-save').addEventListener('click', async () => {
+    let result = null;
+    await runJob('Preparing the file', async () => {
+      await syncZones();
+      result = await call('export', { simplify: $('simplify').checked, zip: IN_ARTIFACT, smooth: +$('smooth').value, subdivide: +$('subdiv').value }, { progress: setProgress });
+    });
+    if (!result) return;
+    const saved = await deliverFile(result.bytes, result.filename);
+    if (!saved) return;
+    const closed = result.watertight === true ? ', closed solid' : result.watertight === false ? ', not a closed solid, check it in your slicer' : '';
+    showBanner('Saved ' + result.filename + ': ' + result.triangles.toLocaleString() + ' triangles' + closed +
+      (IN_ARTIFACT ? '. Unzip it to get ' + result.inner + '.' : '.') + (result.notes && result.notes.length ? '\n' + result.notes.join('\n') : ''), result.watertight === false || (result.notes && result.notes.length) ? 'warn' : 'info');
+  });
+
+  $('subdiv').addEventListener('change', () => { $('simplify').disabled = +$('subdiv').value > 0; });
+
+  /* ---------- start ---------- */
+  buildParams();
+  setupParams(60, false);
+  selectTab(tabs[0]);
+  syncWearMode();
+  syncEdgesMode();
+  refresh();
+  startEngine().then(() => {
+    state.file = { demo: true, name: 'demo' };
+    loadCurrentFile();
+  }).catch(e => showBanner('The calculation engine could not start: ' + ((e && e.message) || e), 'bad'));
+})();
+
+</script>
+</html>
